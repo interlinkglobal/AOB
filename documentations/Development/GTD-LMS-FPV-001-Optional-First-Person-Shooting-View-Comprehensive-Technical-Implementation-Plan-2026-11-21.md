@@ -389,3 +389,100 @@ Record each result as **passed**, **failed** or **not run**, with preview URL, c
 First-person shooting view is complete when the player can explicitly enable it in Settings or toggle it from the gameplay HUD, enter a stable first-person on-foot view with visible hands/arms and any of the three existing guns, aim forward with the weapon correctly aligned, see restrained movement and firing feedback, and return to third person at any time. Third person remains the default and is unchanged when first person is disabled. The feature does not alter the player's physical simulation, current combat authority, accepted city systems or existing weapon availability.
 
 **Priority if time is constrained:** (1) shared setting/HUD state and safe camera switching; (2) stable eye camera and collision; (3) convincing M4A1 arms/weapon viewmodel; (4) MPX-9 and P-19 profiles; (5) motion/recoil polish. Do not compromise the default third-person experience to force first-person completion.
+
+---
+
+## Addendum — First-person weapon ready pose, camera alignment and aim-guide-driven ADS (2026-11-28)
+
+**Authority:** Project-owner clarification based on the supplied Call of Duty Mobile and AOB gameplay screenshots.  
+**Status:** Requirements clarification for this planning document; no runtime implementation or verification is implied.
+
+### A. Correct the first-person baseline
+
+The first-person weapon must not be treated as an object that the player has to look down at. When a weapon is equipped, the weapon and visible arms/hands must occupy a conventional camera-relative first-person frame and be held forward in a natural ready/hip-fire pose. The weapon's forward/bore axis must agree with the character's facing direction and the first-person camera's current look direction.
+
+The current observed failure is a near-vertical/resting weapon presentation that requires the player to drag the camera downward just to see the gun. That is not an acceptable first-person idle pose. Fix the viewmodel transform and pose; do not compensate by changing camera pitch, moving the reticle, or tilting the player's view away from the play space.
+
+The ready pose is distinct from ADS:
+- **Ready/hip-fire:** weapon naturally visible in the lower/side portion of the frame, held forward, with the centre of the screen and target area unobstructed.
+- **ADS:** weapon raises/repositions into a deliberate sight picture, with its sight landmark aligned to the camera optical axis and centre reticle.
+
+This is a first-person presentation requirement only. Third-person weapon attachment, resting pose, aiming and camera behaviour remain unchanged.
+
+### B. Camera and weapon responsibility
+
+Keep a single, explicit aiming authority: the first-person camera's forward vector, derived from the existing player yaw/pitch look state. The camera determines where the player looks. The viewmodel follows that direction and changes its local pose in response to aim state; it must never force the camera to look down to expose the weapon.
+
+For every supported weapon:
+- Maintain a camera-relative viewmodel root, independent of the existing world-space Reese hand-bone weapon mount used by third person.
+- Define separate ready/hip-fire and ADS transforms/pose targets.
+- Keep the weapon forward-axis contract from `gun-runtime-001.ts`; the weapon's authored sight axis and muzzle/bore axis must be measured and validated against camera forward.
+- In ready mode, keep the bore generally aligned with the camera/player facing direction while preserving natural first-person framing.
+- In ADS, solve the weapon transform so the authored sight landmark lies on the camera optical axis. Do not use an arbitrary camera zoom or a guessed offset as a substitute for sight alignment.
+- Keep the centre reticle fixed. The weapon moves relative to the camera; the camera and reticle do not move to meet the weapon.
+- Preserve real right-hand and support-hand contact at the authored grip landmarks through both poses.
+
+### C. Existing aim-guide control is the ADS interaction
+
+The supplied AOB screenshot shows the existing on-screen aim guide/control. First-person ADS must be driven by that existing player-facing control, not by an invented second aim button or an unapproved control redesign.
+
+WP-001 must explicitly trace the aim-guide UI event, input semantics (hold, release, toggle), input ownership and active runtime handler. Wire that existing event to the first-person viewmodel's aim state while preserving its current third-person behaviour.
+
+Expected state flow:
+
+1. **Armed, aim inactive:** show the ready/hip-fire pose; keep camera look and centre reticle unchanged.
+2. **Aim guide activated:** transition the viewmodel smoothly from ready/hip-fire to ADS. Raise/reposition/rotate the weapon relative to the camera and align its sight to the centre reticle.
+3. **Aim active:** keep the sight aligned as camera yaw/pitch changes. The camera remains the look authority; the weapon follows without independent drift.
+4. **Aim guide released/deactivated:** return smoothly to ready/hip-fire. Do not snap or redirect the camera.
+5. **Fire during either pose:** retain the current aim state and layer viewmodel firing/recoil motion over it. Do not change combat authority, damage, hit detection, ammo or projectile scope.
+
+Preserve the existing control's actual semantics. If it is hold-to-aim, press enters ADS and release returns to ready. If it is a toggle, each activation changes the aim state. Do not silently convert between these interaction models. Handle rapid input changes, aim-plus-fire, weapon switching, pause and context suspension without stale ADS state.
+
+### D. Implementation plan amendments
+
+**WP-001 — Active runtime and asset audit (additional tasks)**
+- Identify the actual aim-guide control visible in gameplay and trace its event from HUD/touch input through to the active runtime.
+- Record whether it is hold, toggle or another established interaction; identify desktop and touch pathways.
+- Confirm whether aim input is currently consumed by third-person weapon presentation, camera logic or another system. Preserve those behaviours outside first-person mode.
+- Record the camera forward convention, reticle projection/centre and each weapon's sight and muzzle landmarks before implementation.
+
+**WP-004 — First-person arms and M4A1 viewmodel spike (additional exit criteria)**
+- The M4A1 must have a convincing forward-facing ready/hip-fire pose before ADS work begins.
+- Demonstrate ready-to-ADS and ADS-to-ready using the existing aim-guide event.
+- Prove the camera can remain level and target-facing while the viewmodel changes pose.
+- Verify the reticle remains at screen centre and the M4A1 sight aligns to it in ADS.
+
+**WP-005 — Weapon profiles, aim and motion (revised requirements)**
+- Add explicit ready/hip-fire and ADS pose data for M4A1, MPX-9 and P-19.
+- Wire the existing aim-guide event to the first-person ADS state; do not leave ADS behind an additional approval gate merely because a new input has not been designed.
+- Implement smooth, bounded pose interpolation in both directions and define interruption/priority rules for firing, weapon switching, pause and context changes.
+- Validate sight-to-reticle alignment and bore/muzzle-to-camera-forward consistency per weapon.
+- Preserve ready/ADS state while adding firing recoil as a separate animation layer; prevent recoil from permanently shifting the base pose.
+- Keep third-person aim and weapon presentation isolated from these camera-relative first-person transforms.
+
+**WP-006 — Integration and QA (additional scenarios)**
+- Test armed idle at level camera pitch without looking down.
+- Test yaw/pitch tracking in ready mode and ADS.
+- Test aim press/hold/release or toggle semantics exactly as implemented by the existing control.
+- Test rapid repeated aim input, aim plus fire, weapon switching while ADS, and pause/resume while ADS.
+- Test camera/weapon alignment at multiple target elevations and distances, with special attention to centre-reticle alignment.
+- Repeat all checks for each supported weapon and confirm third-person regression coverage.
+
+### E. Additional acceptance criteria
+
+- [ ] First-person armed idle presents the weapon naturally in-frame, held forward; the player never needs to tilt the camera down to see it.
+- [ ] Ready/hip-fire and ADS are distinct, explicit viewmodel states for each supported weapon.
+- [ ] Weapon forward direction follows the first-person camera/player facing direction during normal look input.
+- [ ] Activating the existing aim guide transitions the weapon into ADS without changing camera orientation or moving the centre reticle.
+- [ ] ADS sight alignment is measured against the camera optical axis and centre reticle for each weapon.
+- [ ] Releasing/deactivating the existing aim guide returns the weapon to ready/hip-fire without camera snap or reticle displacement.
+- [ ] Firing in ready and ADS preserves the current pose state and layers recoil without persistent transform drift.
+- [ ] Rapid aim changes, aim-plus-fire, weapon changes and pause/context transitions cannot leave the viewmodel stuck in ADS or in an invalid pose.
+- [ ] The existing third-person weapon and aiming behaviour is unchanged.
+- [ ] Manual visual evidence records level-view framing, sight alignment, target visibility and transitions on desktop and Android.
+
+### F. Dependency and scope clarification
+
+The earlier WP-005 note said to add ADS only if a verified existing aim input was available, otherwise deferring ADS behind separate approval. The project-owner's new reference and direction establish the required interaction: use the existing aim-guide control. Therefore, ADS integration is part of this feature's intended scope. The code-level audit must still establish the control's actual handler and semantics before wiring it; if the expected event is absent from the active production runtime, report that as a concrete blocker rather than inventing a replacement control.
+
+All existing authorization boundaries remain in force: this addendum changes the plan only. Runtime edits, asset changes, preview deployment, merge and production deployment still require the approvals already specified in this document.
