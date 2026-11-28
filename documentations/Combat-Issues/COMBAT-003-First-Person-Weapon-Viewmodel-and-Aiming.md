@@ -54,3 +54,51 @@ Validate idle, aim enter/hold/release, firing, recoil, target tracking and weapo
 ## Release constraint
 
 The 1 December 2026 release deadline is fixed. Prioritise correct framing, target visibility and stable transitions over additional first-person features. This document records requirements; it does not claim implementation or test completion.
+
+---
+
+## Addendum — COD-style first-person ready pose and aim-guide transition (28 November 2026)
+
+**Source of change:** Project-owner clarification and the two supplied gameplay screenshots. This addendum sharpens the required first-person interaction; it does not authorize runtime implementation.
+
+### Required distinction: camera direction versus weapon presentation
+
+The first-person camera remains the player's view and look-direction authority. The weapon is a camera-relative presentation object that must follow that direction; it must not force the camera to look down merely so the player can see the weapon.
+
+When armed and not actively aiming, the weapon must already be held naturally in the first-person frame, in a forward-facing ready/hip-fire pose. Its bore/forward axis must agree with the character's facing and first-person camera look direction. It must not hang vertically, point away from the play direction, or sit outside the visible frame such that the player has to drag the camera downward to inspect it. This is the normal armed first-person baseline, not the ADS pose.
+
+### Aim-guide interaction contract
+
+The existing on-screen aim guide/control is the entry point for the aiming presentation in first-person mode:
+
+1. **Aim inactive:** keep the weapon in its natural forward-facing ready/hip-fire pose. Keep the camera looking into the play space and the reticle at screen centre.
+2. **Aim guide activated:** transition the viewmodel from ready/hip-fire into the weapon's ADS/aiming pose. Raise and reposition/rotate the weapon relative to the camera so the sight picture aligns with the centre reticle and camera optical axis. Do not move the camera downward or offset the reticle to make the weapon appear aligned.
+3. **Aim held/active:** keep the weapon and sights aligned with the current camera look direction as the player tracks targets. Camera look continues to control where the player looks; the weapon pose follows that direction without independent drift.
+4. **Aim guide released/deactivated:** smoothly return the weapon to its ready/hip-fire pose without a camera snap, reticle displacement or unintended player rotation.
+5. **Firing while ready or aiming:** preserve the selected pose/state and layer the firing animation/recoil onto the viewmodel. Firing must not cause the camera to look down or detach the weapon from the camera-relative aim basis.
+
+The aim guide's exact tap/hold/toggle semantics must be audited in the active gameplay runtime and preserved. Do not invent a second aim button or change the existing control contract. If the current control is hold-to-aim, release returns to ready; if it is a toggle, the next activation/deactivation changes the state accordingly. The first-person mode must respond to the same control that the player already uses to aim.
+
+### Technical and visual constraints
+
+- Maintain distinct, explicit **ready/hip-fire** and **ADS** viewmodel poses for each supported weapon; do not treat the resting pose as an incorrectly lowered ADS pose.
+- Keep the camera's yaw/pitch and centre reticle authoritative. Weapon animation changes the viewmodel transform only.
+- Align the weapon's sight axis to camera forward in ADS and verify the bore/muzzle forward axis remains consistent with the authoritative aim direction. Use the weapon's authored sight/muzzle landmarks; do not eyeball alignment from the screenshot alone.
+- The weapon must remain visible in the lower/side portion of the frame in ready mode while preserving a clear central target area. ADS may bring the sights toward the centre, but must not obscure the target/reticle with the receiver.
+- Use smooth, bounded interpolation for ready-to-ADS and ADS-to-ready transitions. Repeated rapid activation, deactivation, camera movement and firing must not cause pose snapping, oscillation or state races.
+- This is first-person-only presentation. Do not change third-person weapon resting/aiming poses or third-person camera behaviour.
+
+### Additional acceptance checks
+
+- [ ] With first-person enabled and a weapon equipped, a level forward camera view shows the weapon naturally held forward without looking down.
+- [ ] The weapon's ready/hip-fire forward axis follows the character/camera facing direction during yaw and pitch changes.
+- [ ] Activating the existing aim guide raises/transitions the weapon into ADS while the camera orientation and centre reticle remain stable.
+- [ ] During ADS, the sight picture aligns with the centre reticle/camera optical axis and target tracking remains camera-driven.
+- [ ] Releasing/deactivating the aim guide returns smoothly to ready/hip-fire without changing camera direction.
+- [ ] Firing in ready and ADS states preserves weapon visibility, aim alignment and coherent viewmodel recoil.
+- [ ] Rapid aim activation/deactivation and aim-plus-fire input do not produce pose pops or conflicting states.
+- [ ] The existing third-person aiming and weapon presentation remain unchanged.
+
+### Sequencing note
+
+During implementation, verify the active runtime's aim-guide event and its actual input semantics in the same audit that identifies the production camera/runtime entry point. Wire that existing event into the first-person viewmodel state machine. This addendum supersedes any ambiguity in the earlier wording that suggested ADS could be deferred solely because an aim input had not yet been identified; the supplied gameplay reference establishes that the intended player interaction is the existing aim-guide control, while code-level wiring still requires runtime verification.
