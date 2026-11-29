@@ -51,6 +51,10 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(player).toContain("root.parent=weaponMount");
   expect(player).toContain("if(firstPersonActive||handItem!==\"gun\"");
   expect(player).toContain("const alpha=1-Math.exp(-Math.max(0,dt)*14)");
+  expect(player).toContain(":firstPersonActive");
+  expect(player).toContain(":lowCrouch");
+  expect(player).toContain(":firstPersonReadyGroup()");
+  expect(player).not.toContain("groups.rifleFirstPersonWalkReady)??groups.rifleFirstPersonReady??groups.rifleWalk");
   expect(player).toContain("groups.rifleReadyAim??groups.rifleFirstPersonReady??weaponAimGroup()");
   expect(weapons).toContain("reeseFirstPersonWeaponPose001");
   const ready=reeseFirstPersonWeaponPose001("m4a1",false);
