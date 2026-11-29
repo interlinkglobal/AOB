@@ -253,6 +253,11 @@ export function createReesePlayer001(scene:Scene,
  let supportGripDiagnosticSeconds=0;
  const weaponRoots:Partial<Record<ReeseWeaponId001,TransformNode>>={};
  let firstPersonActive=false;
+ let aiming=false;
+ const aimDirection=new Vector3(0,0,1);
+ const aimUp=new Vector3(0,1,0);
+ const weaponForward=new Vector3();
+ const weaponUp=new Vector3();
  const firstPersonHiddenMeshes:{mesh:AbstractMesh;visibility:number;isVisible:boolean}[]=[];
  const removedLegacyWeaponMeshes:string[]=[];
  const weaponPattern=/(?:^|[^a-z])(gun|pistol|weapon|revolver|firearm|handgun)(?:$|[^a-z])/i;
@@ -280,13 +285,10 @@ export function createReesePlayer001(scene:Scene,
    entry.mesh.isVisible=enabled?false:entry.isVisible;
   }
   anchor.setEnabled(controlled&&!hiddenDriving);
-  // Entering first person immediately selects the existing weapon-ready aim
-  // pose. Leaving returns to the same third-person ready pose; firing input,
-  // weapon mounting and shot origin remain unchanged.
-  if(handItem==="gun"){
-   if(enabled)play(weaponAimGroup(),true,true);
-   else play(weaponAimGroup());
-  }
+  // Preserve one aim state across POV changes; only the ready baseline changes.
+  if(handItem==="gun")play(aiming?weaponAdsGroup():
+   enabled?firstPersonReadyGroup():weaponAimGroup(),true,enabled);
+  alignWeaponMountToCharacterForward();
   applyWeaponVisibility();
  }
  function applyWeaponVisibility(){
@@ -295,12 +297,13 @@ export function createReesePlayer001(scene:Scene,
   for(const [id,root] of Object.entries(weaponRoots))
    root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving);
  }
- const groups:Record<"idle"|"walk"|"run"|"jumpStart"|"jump"|"fall"|"land"|"punch"|"pistolAim"|"pistolFire"|"rifleIdle"|"rifleAim"|"rifleFire"|"rifleWalk"|"rifleRun"|"rifleSprint"|"rifleCrouchAim"|"rifleCrouchWalk"|"rifleWalkAim"|"pistolWalkAim"|"pistolCrouchAim"|"pistolCrouchWalk"|"rifleCrouchFire"|"rifleCrouchWalkFire"|"pistolCrouchFire"|"pistolCrouchWalkFire"|"rifleReadyAim"|"pistolReadyAim"|"rifleCrouchAimMinimal"|"rifleCrouchWalkMinimal"|"rifleCrouchFireMinimal"|"rifleCrouchWalkFireMinimal"|"pistolCrouchAimMinimal"|"pistolCrouchWalkMinimal"|"pistolCrouchFireMinimal"|"pistolCrouchWalkFireMinimal"|"rifleFireOverlay"|"pistolFireOverlay",AnimationGroup|null>={
+ const groups:Record<"idle"|"walk"|"run"|"jumpStart"|"jump"|"fall"|"land"|"punch"|"pistolAim"|"pistolFire"|"rifleIdle"|"rifleAim"|"rifleFire"|"rifleWalk"|"rifleRun"|"rifleSprint"|"rifleCrouchAim"|"rifleCrouchWalk"|"rifleWalkAim"|"pistolWalkAim"|"pistolCrouchAim"|"pistolCrouchWalk"|"rifleCrouchFire"|"rifleCrouchWalkFire"|"pistolCrouchFire"|"pistolCrouchWalkFire"|"rifleReadyAim"|"pistolReadyAim"|"rifleFirstPersonReady"|"rifleFirstPersonWalkReady"|"rifleCrouchAimMinimal"|"rifleCrouchWalkMinimal"|"rifleCrouchFireMinimal"|"rifleCrouchWalkFireMinimal"|"pistolCrouchAimMinimal"|"pistolCrouchWalkMinimal"|"pistolCrouchFireMinimal"|"pistolCrouchWalkFireMinimal"|"rifleFireOverlay"|"pistolFireOverlay",AnimationGroup|null>={
   idle:null,walk:null,run:null,jumpStart:null,jump:null,fall:null,land:null,punch:null,
   pistolAim:null,pistolFire:null,rifleIdle:null,rifleAim:null,rifleFire:null,
   rifleWalk:null,rifleRun:null,rifleSprint:null,rifleCrouchAim:null,rifleCrouchWalk:null,
   rifleWalkAim:null,pistolWalkAim:null,rifleReadyAim:null,pistolReadyAim:null,pistolCrouchAim:null,pistolCrouchWalk:null,rifleCrouchFire:null,rifleCrouchWalkFire:null,
   pistolCrouchFire:null,pistolCrouchWalkFire:null,
+  rifleFirstPersonReady:null,rifleFirstPersonWalkReady:null,
   rifleCrouchAimMinimal:null,rifleCrouchWalkMinimal:null,
   rifleCrouchFireMinimal:null,rifleCrouchWalkFireMinimal:null,
   pistolCrouchAimMinimal:null,pistolCrouchWalkMinimal:null,
@@ -312,6 +315,25 @@ export function createReesePlayer001(scene:Scene,
   if(reeseIsLongGun001(selectedWeapon))
    return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle;
   return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle;
+ }
+ /** Authored weapon aim clips provide the ADS pose; ready clips remain the default. */
+ function weaponAdsGroup():AnimationGroup|null{
+  if(handItem!=="gun")return null;
+  return reeseIsLongGun001(selectedWeapon)
+   ?groups.rifleAim??weaponAimGroup()
+   :groups.pistolAim??weaponAimGroup();
+ }
+ /** The authored rifle low-ready clip is the first-person hip-fire baseline. */
+ function firstPersonReadyGroup():AnimationGroup|null{
+  if(handItem!=="gun")return null;
+  if(reeseIsLongGun001(selectedWeapon)){
+   if(currentGait==="walk")
+    return groups.rifleFirstPersonWalkReady??groups.rifleWalk??groups.rifleFirstPersonReady??weaponAimGroup();
+   return groups.rifleFirstPersonReady??weaponAimGroup();
+  }
+  // The current P-19 GLB has no separate low-ready clip; retain its authored
+  // pistol-ready pose until a distinct pistol hip-fire pose is available.
+  return groups.pistolReadyAim??weaponAimGroup();
  }
  const report={source:REESE_PLAYER_PATH_001,animations:0,scale:1,
   height:REESE_PLAYER_HEIGHT_001,activeClip:"idle"};
@@ -383,6 +405,10 @@ export function createReesePlayer001(scene:Scene,
   // Only the upper body is replaced with the accepted weapon-ready animation.
   groups.rifleReadyAim=createCrouchedFireGroup001(scene,"reese-rifle-ready-aim",groups.idle,groups.rifleAim,groups.idle,groups.rifleAim?.to,1);
   groups.pistolReadyAim=createCrouchedFireGroup001(scene,"reese-pistol-ready-aim",groups.idle,groups.pistolAim,groups.idle,groups.pistolAim?.to,1);
+  // First-person hip-fire uses the authored Rifle idle (low ready) upper-body
+  // pose, while ADS uses the separate Rifle aim idle clip.
+  groups.rifleFirstPersonReady=createCrouchedFireGroup001(scene,"reese-rifle-first-person-ready",groups.idle,groups.rifleIdle,groups.idle,groups.rifleIdle?.to,1);
+  groups.rifleFirstPersonWalkReady=createCrouchedFireGroup001(scene,"reese-rifle-first-person-walk-ready",groups.walk,groups.rifleIdle,groups.idle,groups.rifleIdle?.to,1);
   groups.rifleCrouchWalkMinimal=createCrouchedFireGroup001(scene,"reese-rifle-crouch-walk-minimal",groups.rifleCrouchWalk,groups.rifleWalk,groups.idle,groups.rifleWalk?.to,.12);
   groups.rifleCrouchFireMinimal=createCrouchedFireGroup001(scene,"reese-rifle-crouch-fire-minimal",groups.idle,groups.rifleFire,groups.idle,undefined,1);
   groups.rifleCrouchWalkFireMinimal=createCrouchedFireGroup001(scene,"reese-rifle-crouch-walk-fire-minimal",groups.rifleCrouchWalk,groups.rifleFire,groups.idle,undefined,.12);
@@ -404,6 +430,7 @@ export function createReesePlayer001(scene:Scene,
    groups.rifleCrouchFire,groups.rifleCrouchWalkFire,
    groups.pistolCrouchFire,groups.pistolCrouchWalkFire,
   groups.rifleWalkAim,groups.pistolWalkAim,groups.rifleReadyAim,groups.pistolReadyAim,
+  groups.rifleFirstPersonReady,groups.rifleFirstPersonWalkReady,
   groups.rifleCrouchAimMinimal,groups.rifleCrouchWalkMinimal,groups.rifleCrouchFireMinimal,groups.rifleCrouchWalkFireMinimal,
   groups.pistolCrouchAimMinimal,groups.pistolCrouchWalkMinimal,groups.pistolCrouchFireMinimal,groups.pistolCrouchWalkFireMinimal,
   groups.rifleFireOverlay,groups.pistolFireOverlay])
@@ -641,6 +668,11 @@ export function createReesePlayer001(scene:Scene,
   if(interruptPresentation){fireOverlay?.stop();fireOverlay=null;}
  }
  function baseWeaponLocomotionGroup():AnimationGroup|null{
+  if(aiming&&!currentRunning)return weaponAdsGroup();
+  if(firstPersonActive&&reeseIsLongGun001(selectedWeapon))
+   return currentGait==="walk"
+    ?groups.rifleFirstPersonWalkReady??groups.rifleFirstPersonReady??weaponAimGroup()
+    :groups.rifleFirstPersonReady??weaponAimGroup();
   if(reeseIsLongGun001(selectedWeapon)){
    if(currentGait==="walk")return (lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleWalk;
    return (lowCrouch?groups.rifleCrouchAim:groups.rifleReadyAim)??groups.rifleAim??groups.idle;
@@ -724,10 +756,12 @@ export function createReesePlayer001(scene:Scene,
    handItem="hand";
   }
   supportGripDiagnosticSeconds=0;
+  aiming=false;
   alignWeaponMountToCharacterForward();
   applyWeaponVisibility();
   if(handItem==="gun"){
-   if(reeseIsLongGun001(selectedWeapon))
+   if(firstPersonActive)play(firstPersonReadyGroup());
+   else if(reeseIsLongGun001(selectedWeapon))
     play(groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle);
    else play(groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle);
   }else{lowCrouch=false;play(groups.idle);}
@@ -763,8 +797,15 @@ export function createReesePlayer001(scene:Scene,
  function alignWeaponMountToCharacterForward(){
   if(!weaponMount)return;
   weaponMount.computeWorldMatrix(true);
-  const forward=new Vector3(Math.sin(anchor.rotation.y),0,Math.cos(anchor.rotation.y));
-  const solved=solveReeseWeaponMountRotation001(weaponMount.getWorldMatrix(),forward);
+  if(firstPersonActive||aiming){
+   weaponForward.copyFrom(aimDirection);
+   weaponUp.copyFrom(aimUp);
+  }else{
+   weaponForward.set(Math.sin(anchor.rotation.y),0,Math.cos(anchor.rotation.y));
+   weaponUp.set(0,1,0);
+  }
+  const solved=solveReeseWeaponMountRotation001(
+   weaponMount.getWorldMatrix(),weaponForward,weaponUp);
   for(const root of Object.values(weaponRoots)){
    if(!root)continue;
    root.rotationQuaternion=solved.clone();
@@ -795,9 +836,28 @@ export function createReesePlayer001(scene:Scene,
  return {
   anchor,ready,
   setFirstPersonPresentation,
+  setAimDirection(yaw:number,pitch:number){
+   if(closed||!Number.isFinite(yaw)||!Number.isFinite(pitch))return;
+   const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
+   aimDirection.set(sy*cp,sp,cy*cp).normalize();
+   // This camera-up basis remains perpendicular to forward at vertical pitch.
+   aimUp.set(-sy*sp,cp,-cy*sp).normalize();
+   alignWeaponMountToCharacterForward();
+  },
+  setAiming(enabled:boolean){
+   if(closed||handItem!=="gun")return false;
+   const next=Boolean(enabled);
+   if(aiming===next)return true;
+   aiming=next;
+   play(next?weaponAdsGroup():
+    firstPersonActive?firstPersonReadyGroup():weaponAimGroup(),true);
+   alignWeaponMountToCharacterForward();
+   return true;
+  },
   setControlled(enabled:boolean){
    if(closed)return;
    stopCombatFire(true);controlled=enabled;hiddenDriving=false;groundingEnabled=enabled;combatRemaining=0;
+   aiming=false;
    wasAirborne=false;takeoffRemaining=0;landingRemaining=0;muzzleEffect.clear();
    anchor.setEnabled(enabled&&!hiddenDriving);
    if(enabled){resetFlight();play(groups.idle);}
@@ -806,7 +866,7 @@ export function createReesePlayer001(scene:Scene,
   setDrivingHidden(hidden:boolean){
    if(closed||!controlled)return;
    hiddenDriving=hidden;
-   if(hidden){stopCombatFire(true);muzzleEffect.clear();}
+   if(hidden){stopCombatFire(true);muzzleEffect.clear();aiming=false;}
    anchor.setEnabled(!hidden);
    applyWeaponVisibility();
   },
@@ -869,15 +929,26 @@ export function createReesePlayer001(scene:Scene,
    }
    if(handItem==="gun"&&reeseIsLongGun001(selectedWeapon)){
     const key=reeseLongGunClipKey001(currentGait,sprint);
-    const target=currentRunning?(groups[key]??groups.rifleRun):
-     currentGait==="walk"
-      ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleWalk
-      :(lowCrouch?groups.rifleCrouchAim:groups.rifleReadyAim)??groups.rifleAim??groups.idle;
+    const target=aiming&&!currentRunning
+     ?(groups.rifleAim??weaponAimGroup())
+     :firstPersonActive
+      ?currentRunning?(groups[key]??groups.rifleRun)
+       :currentGait==="walk"
+        ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleFirstPersonWalkReady)??groups.rifleFirstPersonReady??groups.rifleWalk
+        :(lowCrouch?groups.rifleCrouchAimMinimal:groups.rifleFirstPersonReady)??groups.rifleIdle??weaponAimGroup()
+      :currentRunning?(groups[key]??groups.rifleRun):
+       currentGait==="walk"
+        ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleWalk
+        :(lowCrouch?groups.rifleCrouchAim:groups.rifleReadyAim)??groups.rifleAim??groups.idle;
     play(target,true,interruptedShot);
    }else if(handItem==="gun"&&!currentRunning){
-    const target=currentGait==="walk"
-     ?(lowCrouch?groups.pistolCrouchWalk:groups.pistolWalkAim)??groups.pistolAim??groups.walk
-     :(lowCrouch?groups.pistolCrouchAim:groups.pistolReadyAim)??groups.pistolAim??groups.idle;
+    const target=aiming
+     ?(groups.pistolAim??weaponAimGroup())
+     :firstPersonActive
+      ?firstPersonReadyGroup()
+      :currentGait==="walk"
+       ?(lowCrouch?groups.pistolCrouchWalk:groups.pistolWalkAim)??groups.pistolAim??groups.walk
+       :(lowCrouch?groups.pistolCrouchAim:groups.pistolReadyAim)??groups.pistolAim??groups.idle;
     play(target,true,interruptedShot);
    }else{
     play(currentRunning?(groups.run??groups.idle):(groups[stableGait]??groups.idle),
@@ -892,6 +963,7 @@ export function createReesePlayer001(scene:Scene,
    if(!controlled||closed)return;
    stopCombatFire(true);flight=true;groundingEnabled=false;
    positionAt(p,yaw);
+   aiming=false;
    // Owner requested no Reese flying animation. Preserve only movement physics.
    resetFlight();
    play(groups.idle);

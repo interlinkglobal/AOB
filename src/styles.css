@@ -2071,10 +2071,10 @@ html[data-display="standalone"] body > * {
 /* POI-010: five distinct top-right controls; narrow screens use a vertical rail. */
 .gtd-machine-camera-always{position:absolute;top:max(8px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 224px);width:44px;height:44px;z-index:17;pointer-events:auto;}
 .gtd-first-person-always{position:absolute;top:max(8px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 65px);width:44px;height:44px;z-index:17;pointer-events:auto;}
-/* LMS-FPV-001 scope: a non-interactive, centered aim guide for armed POV. */
+/* LMS-FPV-001: the existing centered aim guide doubles as the hold-to-aim input. */
 .gtd-first-person-reticle{
  position:absolute;left:50%;top:50%;width:24px;height:24px;
- transform:translate(-50%,-50%);z-index:14;pointer-events:none;
+ transform:translate(-50%,-50%);z-index:14;pointer-events:auto;cursor:crosshair;touch-action:none;border:0;padding:0;background:transparent;
  color:#fff;filter:drop-shadow(0 1px 2px rgb(0 0 0 / 95%));
 }
 .gtd-first-person-reticle::before{

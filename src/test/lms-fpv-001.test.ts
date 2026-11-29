@@ -1,74 +1,93 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
+import {Matrix,Vector3} from "@babylonjs/core";
 import {defaults} from "../ui/menus/settings-state";
+import {solveReeseWeaponMountRotation001} from "../game/weapons/gun-runtime-001";
+import {northHeightsPointerPitchDelta} from "../game/input/north-heights-pointer-look";
 
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 
-describe("LMS-FPV-001 optional first-person shooting view",()=>{
+describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
  it("keeps third person as the default and normalizes absent saved preferences off",()=>{
   expect(defaults.firstPersonShooting).toBe(false);
   const settings=read("src/ui/menus/settings-state.ts");
   expect(settings).toContain("firstPersonShooting: stored.firstPersonShooting === true");
  });
- it("exposes one shared preference in Settings and a direct gameplay toggle",()=>{
+ it("retains the existing camera preference and camera toggle",()=>{
   const editor=read("src/ui/menus/settings-editor.tsx");
   const route=read("src/routes/north-heights-preview.tsx");
   expect(editor).toContain('toggle("firstPersonShooting", "First-person shooting view")');
   expect(route).toContain('data-testid="lms-first-person-toggle"');
-  expect(route).toContain("save(next);controller.current?.applySettings(next)");
+  expect(route).toContain("setAimGuideActive(false);const next={...settings,firstPersonShooting:!settings.firstPersonShooting}");
  });
- it("keeps first-person camera presentation scoped to on-foot Reese gameplay",()=>{
+ it("seeds first-person from character heading and restores the saved orbit",()=>{
   const runtime=read("src/game/experiments/north-heights-city-8.ts");
-  expect(runtime).toContain("settings.firstPersonShooting&&settings.enableCharacter");
-  expect(runtime).toContain('mode==="walk"&&!ridingSedanId&&!machineView&&!paused');
-  expect(runtime).toContain("actor?.setFirstPersonPresentation(camera,firstPerson)");
-  expect(runtime).toContain("!liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin");
-  expect(runtime).toContain("resolveNorthHeightsThirdPersonCamera");
-  const firstPersonBlock=runtime.split("if(firstPerson){")[1]?.split("const computed=")[0]??"";
-  expect(firstPersonBlock).toContain("Math.sin(pitch),");
-  expect(firstPersonBlock).not.toContain("-Math.sin(pitch)");
+  expect(runtime).toContain("savedFirstPersonOrbit={yaw,pitch}");
+  expect(runtime).toContain("yaw=headingYaw");
+  expect(runtime).toContain("headingYaw=yaw");
+  expect(runtime).toContain("yaw=savedFirstPersonOrbit.yaw");
+  expect(runtime).toContain("pitch=savedFirstPersonOrbit.pitch");
+  expect(runtime).toContain("actor.updateControlled(last,(firstPersonCameraActive||reeseAiming)?yaw:headingYaw");
+  expect(runtime).toContain("actor?.setAimDirection(yaw,pitch)");
  });
- it("uses Reese's live skinned arms and the same bone-mounted weapon in first person",()=>{
+ it("keeps the existing Reese skeleton and single bone-mounted weapon",()=>{
   const player=read("src/game/character/reese-player-001.ts");
   const weapons=read("src/game/weapons/gun-runtime-001.ts");
   expect(player).toContain("firstPersonHiddenMeshes");
-  expect(player).toContain("firstPersonHeadPattern");
-  expect(player).toContain("entry.mesh.visibility=enabled?0:entry.visibility");
-  expect(player).toContain("anchor.setEnabled(controlled&&!hiddenDriving)");
-  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving)');
   expect(player).toContain("weaponMount.attachToBone(rightHand,referenceMesh)");
+  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving)');
+  expect(player).toContain("solveReeseWeaponGripOffset001");
   expect(player).not.toContain("MeshBuilder.CreateCapsule");
-  expect(player).not.toContain("MeshBuilder.CreateSphere");
   expect(player).not.toContain("reese001-first-person-viewmodel");
   expect(weapons).toContain("gripL: gripL ? [...gripL] : null");
-  expect(player).toContain("solveReeseWeaponGripOffset001");
-  expect(player).toContain('muzzleEffect.emit(muzzle,anchor.rotation.y,selectedWeapon??"m4a1")');
  });
- it("activates the existing weapon-ready aim pose on POV entry and restores it on exit",()=>{
+ it("uses one aim state and camera basis for both camera modes",()=>{
   const player=read("src/game/character/reese-player-001.ts");
-  const presentation=player.split("function setFirstPersonPresentation")[1]?.split("function applyWeaponVisibility")[0]??"";
-  expect(player).toContain("function weaponAimGroup():AnimationGroup|null");
-  expect(presentation).toContain('if(handItem==="gun")');
-  expect(presentation).toContain("if(enabled)play(weaponAimGroup(),true,true)");
-  expect(presentation).toContain("else play(weaponAimGroup())");
-  expect(player).toContain("return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle");
-  expect(player).toContain("return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle");
- });
- it("shows a centered accessible reticle only for an armed first-person on-foot view",()=>{
+  const runtime=read("src/game/experiments/north-heights-city-8.ts");
   const route=read("src/routes/north-heights-preview.tsx");
-  const css=read("src/styles.css");
-  expect(route).toContain('data-testid="lms-first-person-reticle"');
-  expect(route).toContain('settings.firstPersonShooting&&');
-  expect(route).toContain('settings.enableCharacter&&heldItem!=="hand"');
-  expect(route).toContain("!vehicle&&!mapOpen&&!machineView");
-  expect(route).toContain('aria-label={heldItem.toUpperCase()+" aiming reticle"}');
-  expect(css).toContain(".gtd-first-person-reticle");
-  expect(css).toContain("pointer-events:none");
+  expect(player).toContain("setAiming(enabled:boolean)");
+  expect(player).toContain("setAimDirection(yaw:number,pitch:number)");
+  expect(player).toContain("aimDirection.set(sy*cp,sp,cy*cp).normalize()");
+  expect(player).toContain("aimUp.set(-sy*sp,cp,-cy*sp).normalize()");
+  expect(player).toContain("weaponForward.copyFrom(aimDirection)");
+  expect(player).toContain("weaponUp.copyFrom(aimUp)");
+  expect(player).toContain("aiming&&!currentRunning");
+  expect(runtime).toContain("setReeseAiming(active){");
+  expect(route).toContain("aimGuideAvailable=settings.enableCharacter&&heldItem!==\"hand\"");
+  expect(route).not.toContain("firstPersonAvailable=settings.firstPersonShooting");
+  expect(route).toContain("onClick={()=>setAimGuideActive(!aiming)}");
+  expect(route).toContain("aria-pressed={aiming}");
+  expect(route).toContain("setReeseAiming(active)");
  });
- it("does not expand the existing animation-and-audio-only combat contract",()=>{
+
+ it("maps vertical pointer drags naturally and preserves invert-Y as a vertical-only override",()=>{
+  const gain=.01;
+  expect(northHeightsPointerPitchDelta(-10,gain,false)).toBeCloseTo(.1);
+  expect(northHeightsPointerPitchDelta(10,gain,false)).toBeCloseTo(-.1);
+  expect(northHeightsPointerPitchDelta(-10,gain,true)).toBeCloseTo(-.1);
+  expect(northHeightsPointerPitchDelta(10,gain,true)).toBeCloseTo(.1);
+  expect(northHeightsPointerPitchDelta(Number.NaN,gain,false)).toBe(0);
+  expect(northHeightsPointerPitchDelta(10,Number.NaN,false)).toBe(0);
+  const runtime=read("src/game/experiments/north-heights-city-8.ts");
+  expect(runtime).toContain("yaw += dx*gain");
+  expect(runtime).toContain("northHeightsPointerPitchDelta(dy,gain,settings.invertY)");
+ });
+ it("solves the authored local -Z muzzle bore to a near-vertical 3D aim direction",()=>{
+  const yaw=.73,pitch=1.54;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
+  const forward=new Vector3(sy*cp,sp,cy*cp).normalize();
+  const up=new Vector3(-sy*sp,cp,-cy*sp).normalize();
+  expect(Math.abs(Vector3.Dot(forward,up))).toBeLessThan(1e-6);
+  const solved=solveReeseWeaponMountRotation001(Matrix.Identity(),forward,up);
+  const matrix=Matrix.Identity();solved.toRotationMatrix(matrix);
+  const bore=Vector3.TransformNormal(new Vector3(0,0,-1),matrix).normalize();
+  expect(Vector3.Distance(bore,forward)).toBeLessThan(1e-5);
+ });
+ it("preserves the animation/audio-only combat boundary",()=>{
   const player=read("src/game/character/reese-player-001.ts");
   expect(player).toContain("Animation-and-audio-only: never performs damage, rays or projectile simulation.");
   expect(player).not.toContain("Raycast");
+  expect(player).not.toContain("applyDamage(");
  });
 });

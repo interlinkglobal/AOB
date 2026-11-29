@@ -159,6 +159,21 @@ function NorthHeightsPreview(){
   const failed=/failed|failure|error/i.test(status);
   const touchVisible=coarse&&!(settings.autoHide&&inputMode==="keyboard");
   const desktopVisible=!coarse&&settings.desktopControls;
+  const aimGuideAvailable=settings.enableCharacter&&heldItem!=="hand"&&
+    mode==="walk"&&!paused&&!vehicle&&!mapOpen&&!machineView&&
+    !elevator?.moving&&!buildingLift?.moving&&dialogueIndex===null&&
+    !missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId);
+  const [aiming,setAiming]=useState(false);
+  const setAimGuideActive=(active:boolean)=>{
+    setAiming(active);
+    controller.current?.setReeseAiming(active);
+  };
+  useEffect(()=>{
+    if(!aimGuideAvailable){
+      setAiming(false);
+      controller.current?.setReeseAiming(false);
+    }
+  },[aimGuideAvailable]);
   const sedanPassenger=vehicle?.startsWith("Sedan · ")??false;
   const sedanManual=vehicle?.startsWith("Sedan · Manual")??false;
   const send=(command:GameCommand)=>{
@@ -351,11 +366,13 @@ function NorthHeightsPreview(){
       </aside>}
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
-      {ready&&!paused&&!vehicle&&!mapOpen&&!machineView&&mode==="walk"&&
-       !elevator?.moving&&!buildingLift?.moving&&settings.firstPersonShooting&&
-       settings.enableCharacter&&heldItem!=="hand"&&
-       <div className="gtd-first-person-reticle" data-testid="lms-first-person-reticle"
-        role="img" aria-label={heldItem.toUpperCase()+" aiming reticle"}/>}
+      {ready&&aimGuideAvailable&&
+       <button type="button" className="gtd-first-person-reticle"
+        data-testid="lms-first-person-reticle"
+        aria-label={"Aim guide · "+heldItem.toUpperCase()}
+        aria-pressed={aiming}
+        title={aiming?"Return to ready":"Aim down sights"}
+        onClick={()=>setAimGuideActive(!aiming)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
@@ -423,7 +440,7 @@ function NorthHeightsPreview(){
          aria-pressed={settings.firstPersonShooting}
          disabled={!settings.enableCharacter}
          className="gtd-first-person-always flex items-center justify-center border border-white/20 bg-black/55"
-         onClick={()=>{const next={...settings,firstPersonShooting:!settings.firstPersonShooting};save(next);controller.current?.applySettings(next);}}>
+         onClick={()=>{setAimGuideActive(false);const next={...settings,firstPersonShooting:!settings.firstPersonShooting};save(next);controller.current?.applySettings(next);}}>
          <Camera size={18}/>
        </Button>}
       {ready&&!paused&&!vehicle&&<Button type="button" variant="control"
