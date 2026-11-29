@@ -13,7 +13,7 @@ import {
 import { Space } from "@babylonjs/core/Maths/math.axis";
 import {createReeseMuzzleSpark010} from "./reese-muzzle-spark-010";
 import {advanceReeseAutomaticFireCadence001} from "./reese-automatic-fire-012";
-import {createReeseWeapon001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
+import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
 import { gtdLoadingLedger as audit } from "../../lib/real-loading-ledger";
 
@@ -248,6 +248,7 @@ export function createReesePlayer001(scene:Scene,
  let lowCrouch=false;
  let selectedWeapon:ReeseWeaponId001|null=null;
  let weaponMount:Mesh|null=null;
+ let firstPersonMount:TransformNode|null=null;
  let supportHandBone:Bone|null=null;
  let supportHandReferenceMesh:AbstractMesh|null=null;
  let supportGripDiagnosticSeconds=0;
@@ -274,9 +275,17 @@ export function createReesePlayer001(scene:Scene,
  const composedGroups:AnimationGroup[]=[];
  let shotSerial=0,wasAirborne=false,takeoffRemaining=0,landingRemaining=0;
  const muzzleEffect=createReeseMuzzleSpark010(scene);
- function setFirstPersonPresentation(_camera:Camera|null,enabled:boolean){
+ function setFirstPersonPresentation(camera:Camera|null,enabled:boolean){
   if(closed||enabled===firstPersonActive)return;
   firstPersonActive=enabled;
+  if(enabled&&camera){
+   firstPersonMount=new TransformNode("reese001-first-person-viewmodel",scene);
+   firstPersonMount.parent=camera;
+  }else if(!enabled){
+   for(const root of Object.values(weaponRoots))
+    if(root&&weaponMount&&root.parent!==weaponMount)root.parent=weaponMount;
+   firstPersonMount?.dispose(false);firstPersonMount=null;
+  }
   // Keep the real Reese GLB, skeleton and weapon hand mount alive. Only hide
   // facial/head meshes on this local camera so the camera does not sit inside
   // Reese's face. Other clients retain the complete character representation.
@@ -323,13 +332,13 @@ export function createReesePlayer001(scene:Scene,
    ?groups.rifleAim??weaponAimGroup()
    :groups.pistolAim??weaponAimGroup();
  }
- /** The authored rifle low-ready clip is the first-person hip-fire baseline. */
+ /** Use the raised weapon-ready upper body; camera-relative framing owns the gun position. */
  function firstPersonReadyGroup():AnimationGroup|null{
   if(handItem!=="gun")return null;
   if(reeseIsLongGun001(selectedWeapon)){
    if(currentGait==="walk")
-    return groups.rifleFirstPersonWalkReady??groups.rifleWalk??groups.rifleFirstPersonReady??weaponAimGroup();
-   return groups.rifleFirstPersonReady??weaponAimGroup();
+    return groups.rifleWalkAim??groups.rifleFirstPersonWalkReady??groups.rifleWalk??weaponAimGroup();
+   return groups.rifleReadyAim??groups.rifleFirstPersonReady??weaponAimGroup();
   }
   // The current P-19 GLB has no separate low-ready clip; retain its authored
   // pistol-ready pose until a distinct pistol hip-fire pose is available.
@@ -738,6 +747,18 @@ export function createReesePlayer001(scene:Scene,
  }
  function advance(dt:number){
   if(!active)return;
+  if(firstPersonActive&&firstPersonMount&&selectedWeapon){
+   const root=weaponRoots[selectedWeapon];
+   if(root&&root.parent===firstPersonMount){
+    const pose=reeseFirstPersonWeaponPose001(selectedWeapon,aiming);
+    const target=new Vector3(pose.position[0],pose.position[1],pose.position[2]);
+    const alpha=1-Math.exp(-Math.max(0,dt)*14);
+    root.position.copyFrom(Vector3.Lerp(root.position,target,alpha));
+    const targetRotation=Quaternion.FromEulerAngles(0,pose.rotationY,0);
+    root.rotationQuaternion=Quaternion.Slerp(
+     root.rotationQuaternion??targetRotation,targetRotation,alpha);
+   }
+  }
   if(outgoing){
    transition=Math.min(1,transition+Math.max(0,dt)/.075);
    active.setWeightForAllAnimatables(transition);
@@ -776,7 +797,7 @@ export function createReesePlayer001(scene:Scene,
  }
  let weaponGripDiagnosticsLogged=false;
  function reportSupportGripAlignment(dt:number){
-  if(handItem!=="gun"||!reeseIsLongGun001(selectedWeapon)||
+  if(firstPersonActive||handItem!=="gun"||!reeseIsLongGun001(selectedWeapon)||
    !supportHandBone||!supportHandReferenceMesh||!selectedWeapon)return;
   supportGripDiagnosticSeconds+=Math.max(0,dt);
   if(supportGripDiagnosticSeconds<1)return;
@@ -795,7 +816,21 @@ export function createReesePlayer001(scene:Scene,
   else console.info("[LMS-GUN-002] Support wrist/gripL alignment",result);
  }
  function alignWeaponMountToCharacterForward(){
+  if(firstPersonActive&&firstPersonMount){
+   const root=selectedWeapon?weaponRoots[selectedWeapon]:null;
+   if(root){
+    if(root.parent!==firstPersonMount){
+     const pose=reeseFirstPersonWeaponPose001(selectedWeapon!,aiming);
+     root.parent=firstPersonMount;
+     root.position.set(pose.position[0],pose.position[1],pose.position[2]);
+     root.rotationQuaternion=Quaternion.FromEulerAngles(0,pose.rotationY,0);
+    }
+   }
+   return;
+  }
   if(!weaponMount)return;
+  for(const root of Object.values(weaponRoots))
+   if(root&&root.parent!==weaponMount)root.parent=weaponMount;
   weaponMount.computeWorldMatrix(true);
   if(firstPersonActive||aiming){
    weaponForward.copyFrom(aimDirection);
@@ -1003,6 +1038,7 @@ export function createReesePlayer001(scene:Scene,
    active?.stop();outgoing?.stop();muzzleEffect.dispose();
    for(const group of composedGroups){group.stop();group.dispose();}
    composedGroups.length=0;
+   firstPersonMount?.dispose(false);firstPersonMount=null;
    weaponMount?.dispose(false,true);weaponMount=null;
    for(const id of Object.keys(weaponRoots) as ReeseWeaponId001[])delete weaponRoots[id];
    instance?.dispose();instance=null;
