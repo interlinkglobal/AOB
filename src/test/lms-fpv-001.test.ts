@@ -39,7 +39,8 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving)');
   expect(player).toContain("solveReeseWeaponGripOffset001");
   expect(player).not.toContain("MeshBuilder.CreateCapsule");
-  expect(player).not.toContain("reese001-first-person-viewmodel");
+  expect(player).toContain("root.parent=firstPersonMount");
+  expect(player).toContain("root.parent=weaponMount");
   expect(weapons).toContain("gripL: gripL ? [...gripL] : null");
  });
  it("frames the complete weapon as a camera-relative first-person viewmodel",()=>{
