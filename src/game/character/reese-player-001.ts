@@ -968,9 +968,9 @@ export function createReesePlayer001(scene:Scene,
      ?(groups.rifleAim??weaponAimGroup())
      :firstPersonActive
       ?currentRunning?(groups[key]??groups.rifleRun)
-       :currentGait==="walk"
-        ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleFirstPersonWalkReady)??groups.rifleFirstPersonReady??groups.rifleWalk
-        :(lowCrouch?groups.rifleCrouchAimMinimal:groups.rifleFirstPersonReady)??groups.rifleIdle??weaponAimGroup()
+       :lowCrouch
+        ?(currentGait==="walk"?groups.rifleCrouchWalk:groups.rifleCrouchAimMinimal)??firstPersonReadyGroup()
+        :firstPersonReadyGroup()
       :currentRunning?(groups[key]??groups.rifleRun):
        currentGait==="walk"
         ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleWalk
