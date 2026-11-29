@@ -13,6 +13,30 @@ import { buildPistol } from "./source/models/pistol.js";
 
 export type ReeseWeaponId001 = "m4a1" | "mpx9" | "p19";
 /**
+ * Camera-local first-person viewmodel poses. The weapon origin is the authored
+ * firing-hand web; local -Z is the muzzle and local +Z is the stock.
+ *
+ * Ready poses deliberately place the complete weapon in the lower-right frame.
+ * ADS places each weapon's authored sight landmark on the camera optical axis.
+ */
+export function reeseFirstPersonWeaponPose001(
+ id: ReeseWeaponId001, aiming: boolean,
+): { position: [number, number, number]; rotationY: number; scale: number } {
+ const poses: Record<ReeseWeaponId001, {
+  ready: [number, number, number]; ads: [number, number, number];
+ }> = {
+  m4a1: { ready: [.16, -.16, .60], ads: [0, -.142, .42] },
+  mpx9: { ready: [.15, -.15, .56], ads: [0, -.123, .38] },
+  p19: { ready: [.20, -.20, .56], ads: [0, -.062, .34] },
+ };
+ return {
+  position: [...(aiming ? poses[id].ads : poses[id].ready)],
+  rotationY: Math.PI,
+  scale: 1,
+ };
+}
+
+/**
  * Solve weapon-root rotation in the attached hand mount's local frame.
  * Source weapon forward is -Z and its top is +Y. Babylon's LH look-direction
  * quaternion maps the weapon's local -Z forward axis to the supplied direction.
