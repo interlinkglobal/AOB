@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {Matrix,Vector3} from "@babylonjs/core";
 import {defaults} from "../ui/menus/settings-state";
-import {solveReeseWeaponMountRotation001} from "../game/weapons/gun-runtime-001";
+import {reeseFirstPersonWeaponPose001,solveReeseWeaponMountRotation001} from "../game/weapons/gun-runtime-001";
 import {northHeightsPointerPitchDelta} from "../game/input/north-heights-pointer-look";
 
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
@@ -41,6 +41,33 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(player).not.toContain("MeshBuilder.CreateCapsule");
   expect(player).not.toContain("reese001-first-person-viewmodel");
   expect(weapons).toContain("gripL: gripL ? [...gripL] : null");
+ });
+ it("frames the complete weapon as a camera-relative first-person viewmodel",()=>{
+  const player=read("src/game/character/reese-player-001.ts");
+  const weapons=read("src/game/weapons/gun-runtime-001.ts");
+  expect(player).toContain("new TransformNode(\"reese001-first-person-viewmodel\",scene)");
+  expect(player).toContain("firstPersonMount.parent=camera");
+  expect(player).toContain("root.parent=firstPersonMount");
+  expect(player).toContain("root.parent=weaponMount");
+  expect(player).toContain("if(firstPersonActive||handItem!==\"gun\"");
+  expect(player).toContain("const alpha=1-Math.exp(-Math.max(0,dt)*14)");
+  expect(player).toContain("groups.rifleReadyAim??groups.rifleFirstPersonReady??weaponAimGroup()");
+  expect(weapons).toContain("reeseFirstPersonWeaponPose001");
+  const ready=reeseFirstPersonWeaponPose001("m4a1",false);
+  const ads=reeseFirstPersonWeaponPose001("m4a1",true);
+  expect(ready.position[0]).toBeGreaterThan(0);
+  expect(ready.position[1]).toBeLessThan(0);
+  expect(ready.position[2]).toBeGreaterThan(ads.position[2]);
+  expect(ads.position[0]).toBe(0);
+  expect(ads.position[1]).toBeCloseTo(-.142);
+  expect(ads.rotationY).toBeCloseTo(Math.PI);
+  for(const id of ["m4a1","mpx9"] as const){
+   const hip=reeseFirstPersonWeaponPose001(id,false);
+   const aim=reeseFirstPersonWeaponPose001(id,true);
+   expect(hip.position[0]).toBeGreaterThan(0);
+   expect(aim.position[0]).toBe(0);
+   expect(aim.rotationY).toBeCloseTo(Math.PI);
+  }
  });
  it("uses one aim state and camera basis for both camera modes",()=>{
   const player=read("src/game/character/reese-player-001.ts");
