@@ -13,6 +13,7 @@ import {
 import { Space } from "@babylonjs/core/Maths/math.axis";
 import {createReeseMuzzleSpark010} from "./reese-muzzle-spark-010";
 import {advanceReeseAutomaticFireCadence001} from "./reese-automatic-fire-012";
+import {loadReeseFirstPersonViewmodel} from "./reese-first-person-viewmodel";
 import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
 import { gtdLoadingLedger as audit } from "../../lib/real-loading-ledger";
@@ -249,6 +250,8 @@ export function createReesePlayer001(scene:Scene,
  let selectedWeapon:ReeseWeaponId001|null=null;
  let weaponMount:Mesh|null=null;
  let firstPersonMount:TransformNode|null=null;
+ let authoredViewmodel:Awaited<ReturnType<typeof loadReeseFirstPersonViewmodel>>|null=null;
+ let authoredLoadStarted=false;
  let supportHandBone:Bone|null=null;
  let supportHandReferenceMesh:AbstractMesh|null=null;
  let supportGripDiagnosticSeconds=0;
@@ -262,7 +265,6 @@ export function createReesePlayer001(scene:Scene,
  const firstPersonHiddenMeshes:{mesh:AbstractMesh;visibility:number;isVisible:boolean}[]=[];
  const removedLegacyWeaponMeshes:string[]=[];
  const weaponPattern=/(?:^|[^a-z])(gun|pistol|weapon|revolver|firearm|handgun)(?:$|[^a-z])/i;
- const firstPersonHeadPattern=/(head|hair|eyebrow|eye|face|teeth|tongue)/i;
  let combatRemaining=0;
  let lastAttackAt=-Infinity;
  let combatHeld=false;
@@ -276,7 +278,15 @@ export function createReesePlayer001(scene:Scene,
  let shotSerial=0,wasAirborne=false,takeoffRemaining=0,landingRemaining=0;
  const muzzleEffect=createReeseMuzzleSpark010(scene);
  function setFirstPersonPresentation(camera:Camera|null,enabled:boolean){
-  if(closed||enabled===firstPersonActive)return;
+  if(closed)return;
+  if(enabled===firstPersonActive){
+   if(enabled&&camera&&firstPersonMount&&firstPersonMount.parent!==camera){
+    hideAuthoredViewmodel();
+    firstPersonMount.parent=camera;
+    alignWeaponMountToCharacterForward();
+   }
+   return;
+  }
   firstPersonActive=enabled;
   if(enabled&&camera){
    firstPersonMount=new TransformNode("reese001-first-person-viewmodel",scene);
@@ -284,11 +294,11 @@ export function createReesePlayer001(scene:Scene,
   }else if(!enabled){
    for(const root of Object.values(weaponRoots))
     if(root&&weaponMount&&root.parent!==weaponMount)root.parent=weaponMount;
+   hideAuthoredViewmodel();
    firstPersonMount?.dispose(false);firstPersonMount=null;
   }
-  // Keep the real Reese GLB, skeleton and weapon hand mount alive. Only hide
-  // facial/head meshes on this local camera so the camera does not sit inside
-  // Reese's face. Other clients retain the complete character representation.
+  // The eye camera sits inside the animated world rig. Exclude its geometry
+  // from local first person while the skeleton and separate viewmodel stay live.
   for(const entry of firstPersonHiddenMeshes){
    entry.mesh.visibility=enabled?0:entry.visibility;
    entry.mesh.isVisible=enabled?false:entry.isVisible;
@@ -301,8 +311,8 @@ export function createReesePlayer001(scene:Scene,
   applyWeaponVisibility();
  }
  function applyWeaponVisibility(){
-  // One character and one weapon mount serve both camera modes. No duplicate
-  // camera-space gun, substitute arms, or substitute hands are created.
+  syncAuthoredViewmodel();
+  // Keep one weapon instance as it moves between presentation mounts.
   for(const [id,root] of Object.entries(weaponRoots))
    root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving);
  }
@@ -496,11 +506,8 @@ export function createReesePlayer001(scene:Scene,
     mesh.dispose(false,false);
     continue;
    }
-   if(firstPersonHeadPattern.test(names.join(" "))||
-    mats.some(material=>firstPersonHeadPattern.test(material.name))){
-    firstPersonHiddenMeshes.push({mesh,visibility:mesh.visibility,isVisible:mesh.isVisible});
-    if(firstPersonActive){mesh.visibility=0;mesh.isVisible=false;}
-   }
+   firstPersonHiddenMeshes.push({mesh,visibility:mesh.visibility,isVisible:mesh.isVisible});
+   if(firstPersonActive){mesh.visibility=0;mesh.isVisible=false;}
    const box=mesh.getBoundingInfo().boundingBox;
    minX=Math.min(minX,box.minimumWorld.x);
    minY=Math.min(minY,box.minimumWorld.y);
@@ -630,7 +637,6 @@ export function createReesePlayer001(scene:Scene,
   active.start(true);
   report.activeClip=active.name;
   anchor.setEnabled(controlled&&!hiddenDriving);
-  if(firstPersonHiddenMeshes.length===0)console.warn("[LMS-FPV-001] Reese head mesh was not identified by name/material; inspect first-person camera clipping.");
   audit.finish(instantiateId,`${meshCount} meshes; ${boneCount} rig bones; ${report.animations} embedded clips`);
   console.info("[REESE-001] playable GLB ready",report);
  })().catch(error=>{
@@ -749,7 +755,9 @@ export function createReesePlayer001(scene:Scene,
   if(!active)return;
   if(firstPersonActive&&firstPersonMount&&selectedWeapon){
    const root=weaponRoots[selectedWeapon];
-   if(root&&root.parent===firstPersonMount){
+   if(root&&authoredViewmodel&&root.parent===authoredViewmodel.socket){
+    authoredViewmodel.update(aiming,1-Math.exp(-Math.max(0,dt)*14));
+   }else if(root&&root.parent===firstPersonMount){
     const pose=reeseFirstPersonWeaponPose001(selectedWeapon,aiming);
     const target=new Vector3(pose.position[0],pose.position[1],pose.position[2]);
     const alpha=1-Math.exp(-Math.max(0,dt)*14);
@@ -815,7 +823,41 @@ export function createReesePlayer001(scene:Scene,
   if(error>.04)console.warn("[LMS-GUN-002] Support wrist is not on authored gripL target",result);
   else console.info("[LMS-GUN-002] Support wrist/gripL alignment",result);
  }
+ function hideAuthoredViewmodel(){
+  if(!authoredViewmodel)return;
+  const rifle=weaponRoots.m4a1;
+  if(rifle?.parent===authoredViewmodel.socket)rifle.parent=weaponMount;
+  authoredViewmodel.hide();
+ }
+ function syncAuthoredViewmodel(){
+  const mount=firstPersonMount;
+  const rifle=weaponRoots.m4a1;
+  if(!firstPersonActive||!mount||!rifle||selectedWeapon!=="m4a1"||
+   handItem!=="gun"||!controlled||hiddenDriving){
+   hideAuthoredViewmodel();
+   return false;
+  }
+  if(!authoredViewmodel){
+   if(!authoredLoadStarted){
+    authoredLoadStarted=true;
+    void loadReeseFirstPersonViewmodel(scene).then(viewmodel=>{
+     if(closed){viewmodel.dispose();return;}
+     authoredViewmodel=viewmodel;
+     alignWeaponMountToCharacterForward();
+    }).catch(error=>console.warn("[LMS-FPV] Authored M4A1 unavailable; using existing mount",error));
+   }
+   return false;
+  }
+  if(rifle.parent!==authoredViewmodel.socket){
+   authoredViewmodel.attach(mount,aiming,mount.parent as Camera);
+   rifle.parent=authoredViewmodel.socket;
+   rifle.position.setAll(0);
+   rifle.rotationQuaternion=Quaternion.Identity();
+  }
+  return true;
+ }
  function alignWeaponMountToCharacterForward(){
+  if(syncAuthoredViewmodel())return;
   if(firstPersonActive&&firstPersonMount){
    const root=selectedWeapon?weaponRoots[selectedWeapon]:null;
    if(root){
@@ -1038,6 +1080,8 @@ export function createReesePlayer001(scene:Scene,
    active?.stop();outgoing?.stop();muzzleEffect.dispose();
    for(const group of composedGroups){group.stop();group.dispose();}
    composedGroups.length=0;
+   hideAuthoredViewmodel();
+   authoredViewmodel?.dispose();authoredViewmodel=null;
    firstPersonMount?.dispose(false);firstPersonMount=null;
    weaponMount?.dispose(false,true);weaponMount=null;
    for(const id of Object.keys(weaponRoots) as ReeseWeaponId001[])delete weaponRoots[id];
