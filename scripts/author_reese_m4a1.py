@@ -26,12 +26,15 @@ cloth = material('Reese charcoal twill', (.055, .061, .067), .89)
 cuff = material('Reese ribbed cuff', (.035, .039, .046), .94)
 skin = material('Reese warm skin', (.43, .235, .143), .71)
 
-def loft(name, rings, mat, sides=16, folds=0, cuff_start=None):
+def loft(name, rings, mat, sides=16, folds=0, cuff_start=None, squared_cuff=False):
     centers = [point(row[:3]) for row in rings]
     verts = []
     faces = []
     for i, (center, ring) in enumerate(zip(centers, rings)):
         tangent = (centers[min(i + 1, len(rings) - 1)] - centers[max(0, i - 1)]).normalized()
+        at_squared_cuff = squared_cuff and i >= cuff_start
+        if at_squared_cuff:
+            tangent = (centers[-1] - centers[cuff_start]).normalized()
         width = tangent.cross(Vector((0, 0, 1)))
         if width.length < .03:
             width = tangent.cross(Vector((1, 0, 0)))
@@ -40,7 +43,11 @@ def loft(name, rings, mat, sides=16, folds=0, cuff_start=None):
         for j in range(sides):
             angle = math.tau * j / sides
             wrinkle = 1 + folds * math.sin(3 * angle + i * 1.7) * math.cos(5 * angle - i)
-            verts.append(center + wrinkle * (width * (math.cos(angle) * ring[3]) + depth * (math.sin(angle) * ring[4])))
+            x, y = math.cos(angle), math.sin(angle)
+            if at_squared_cuff:
+                x, y = (math.copysign(abs(v) ** .68, v) for v in (x, y))
+                wrinkle = 1
+            verts.append(center + wrinkle * (width * (x * ring[3]) + depth * (y * ring[4])))
     for i in range(len(rings) - 1):
         for j in range(sides):
             a = i * sides + j
@@ -95,9 +102,9 @@ left_sleeve = loft('Support sleeve', [
     (-.222,-.11,-.022,.068,.060),(-.20,-.074,-.068,.063,.053),
     (-.175,-.038,-.107,.057,.048),(-.154,-.005,-.135,.051,.043),
     (-.127,.012,-.158,.046,.035),(-.109,.026,-.184,.037,.028),
-    (-.099,.038,-.199,.030,.024), (*left_wrist,.028,.022),
-    (-.087,.049,-.212,.027,.021),
-], cloth, sides=24, folds=.075, cuff_start=9)
+    (-.099,.038,-.199,.029,.023),(-.093,.043,-.206,.028,.022),
+    (-.091,.045,-.208,.027,.021),
+], cloth, sides=24, folds=.075, cuff_start=9, squared_cuff=True)
 right_sleeve = loft('Firing sleeve', [
     (.198,-.375,.247,.075,.057),(.171,-.307,.217,.068,.054),
     (.133,-.244,.185,.061,.049),(.105,-.194,.159,.056,.043),
@@ -132,9 +139,9 @@ left_hand = hand('Support hand', [
 firing_digits = []
 for y, z, width in ((-.013,.031,.010),(-.033,.037,.009),(-.052,.044,.008)):
     firing_digits.append([
-        (-.045,y,z+.026,width,.010),(-.049,y-.003,z+.014,width,.009),
-        (-.039,y-.004,z+.004,width,.008),(-.022,y,z-.004,width*.8,.006),
-        (-.013,y+.004,z-.002,.004,.004),
+        (-.043,y,z+.018,width,.010),(-.041,y-.003,z+.004,width,.009),
+        (-.029,y-.004,z-.008,width,.008),(-.012,y,z-.010,width*.8,.006),
+        (.004,y+.004,z-.006,.004,.004),
     ])
 firing_digits.extend([
     [(-.034,.020,.058,.011,.009),(-.036,.025,.046,.010,.008),
@@ -146,8 +153,8 @@ firing_digits.extend([
 right_hand = hand('Firing hand', [
     (*right_wrist,.019,.015),(-.011,.026,.071,.021,.016),
     (-.019,.020,.073,.025,.018),(-.028,.017,.071,.029,.021),
-    (-.034,.012,.066,.035,.023),(-.042,.006,.055,.030,.021),
-    (-.044,-.011,.046,.024,.017),(-.041,-.025,.043,.013,.012),
+    (-.034,.012,.060,.035,.023),(-.040,.006,.048,.030,.021),
+    (-.042,-.011,.039,.024,.017),(-.039,-.025,.037,.013,.012),
 ], firing_digits)
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
