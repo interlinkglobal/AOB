@@ -1,8 +1,8 @@
-# FPV-HANDS-001 decommission and viewmodel spike plan
+# FPV-HANDS-001 decommission and authored viewmodel implementation plan
 
 ## Disposition
 
-**Decommissioned on 30 November 2026. Merging the retired branch is prohibited.** This applies to `feature/fpv-hands-001-independent-first-person-arms` at [de3fc56](../../../../commit/de3fc566069dc0d3cd79770e61951e39ed84f57c). Do not restore or promote the candidate as an implementation. Start any approved follow-up from `main`. This PR preserves the investigation and proposes a fresh implementation plan for review.
+**Decommissioned on 30 November 2026. Merging the retired branch is prohibited.** This applies to `feature/fpv-hands-001-independent-first-person-arms` at [de3fc56](https://github.com/kuzivakwashetembo8/AOB/commit/de3fc566069dc0d3cd79770e61951e39ed84f57c). Do not restore or promote the candidate as an implementation. Start any approved follow-up from `main`. This PR preserves the investigation and proposes a fresh implementation plan for review.
 
 ## Visual test 03
 
@@ -14,23 +14,28 @@
 2. The second candidate forced editable mesh clones, isolated geometry, enabled retained meshes, audited triangle counts, adjusted camera-space origin and yaw to improve reach, and moved the solve after animation evaluation. It added pre-render diagnostics and a Babylon NullEngine integration test. Test 02 showed some geometry at the bottom of the frame, with no visible grip contact.
 3. The last candidate rotated the glTF-linked transform nodes so skeleton preparation would preserve the correction, converted world-space correction axes into parent-local space, and added a regression test for wrist movement through skeleton preparation. Test 03 still lacked visible contact. The test exercises joint movement in its fixture. The rendered geometry, skinning and grip contact in the game remain unverified. The root cause remains open.
 
-## Proposed isolated browser spike
+## Proposed implementation — authored first-person viewmodel
 
-**Status: awaiting implementation approval.** Use one rifle and one static ready pose. Start by proving that the imported Reese forearm and hand render and meet the grip in the same browser frame.
+**Status: awaiting implementation approval.** Build an original first-person asset for Reese from source art using a dedicated camera-space skeleton, purpose-built sleeve and hand meshes, and a weapon socket. Author the grip pose with the rifle present in the DCC scene. Bake the pose and animation into the export. The runtime plays the authored pose and attaches the existing weapon instance to the animated socket. The retired approach cloned and filtered the full-body rig, then tried to move the hands to a separately placed weapon using live IK. This implementation has no full-body extraction or runtime grip solver.
 
-| Proposed file | Work |
+### Implementation sequence
+
+1. **Author and prove the M4A1 ready pose.** Use the actual game model at runtime scale as a DCC alignment reference. Match Reese's sleeve, glove or skin appearance to the approved character art. Author the firing hand around the grip and the support hand around the fore-end. Export only the arm mesh, dedicated skeleton, socket and baked clip. Keep the rifle reference out of the shipped asset. In a local Babylon browser harness, attach the actual weapon and capture an unmarked screenshot at desktop and touch aspect ratios. The support sleeve must enter from the bottom and connect visibly to the rifle, the stock should continue off-frame, and the reticle area must remain clear. Review that frame before expanding the asset set.
+2. **Author the remaining poses.** Add grip poses for MPX-9 and P-19 using their actual runtime geometry. Define ready and ADS placement per weapon. Move the camera-relative rig and mounted weapon together during ADS so grip contact survives the transition. Bake weapon-specific recoil with the socket and hands animated together. Review sight alignment against the centered guide. Compose any subtle sway on the whole viewmodel to preserve grip contact.
+3. **Integrate through the current Reese presentation lifecycle.** Load the GLB through a first-person presentation module and parent its root to the active camera. On first-person equip, transfer the existing weapon root to the authored socket with a verified local transform. On exit, restore the existing third-person mount and visibility. Cover switching, unequip, driving, camera changes, disposal, and asset-load failure. Preserve gameplay aim authority and existing firing behavior. Verify Babylon's imported socket basis against the weapon's local forward direction and preserve the muzzle/world transform consumers.
+4. **Validate before requesting visual acceptance.** Add focused asset and lifecycle tests, then run the repository's type check, test suite and production build. Verify the browser-rendered contacts for all three weapons in ready and ADS, including transitions, recoil, view changes and return to third person. Compare both desktop and touch framing. Request a Vercel preview only after separate authorization.
+
+### Expected files
+
+| File | Planned change |
 | --- | --- |
-| `src/game/character/reese-viewmodel-spike.ts` | Build an isolated Babylon scene. Load the Reese asset, audit mesh primitives and joint/weight mappings, retain a verified arm primitive or controlled extraction, and place the arm and rifle in one camera-space hierarchy. Display wrist and grip markers and measure their separation. |
-| `src/routes/dev.reese-viewmodel-spike.tsx` | Proposed development-only entry point. Reuse the repository's existing development route conventions and keep the spike outside the playable scene. |
-| `src/test/reese-viewmodel-spike.test.ts` | Cover wrist/grip coordinate conversion and any triangle selection or binding assumptions that can be asserted in a fixture. |
-| `documentations/Development/FPV-HANDS-001-DDD-and-Viewmodel-Spike-Plan-2026-11-30.md` | Record the actual asset audit, browser screenshots and diagnostic measurements after approved implementation. |
+| `public/GLBs/Characters/ReeseFirstPerson.glb` | New original skinned viewmodel asset with authored grips, clips and a named weapon socket. |
+| `src/game/character/reese-first-person-viewmodel.ts` | Load and validate the asset, resolve clips and socket, control camera-space presentation, and clean up the rig. |
+| `src/game/character/reese-player-001.ts` | Connect the viewmodel to existing equipment, camera, firing presentation and disposal entry points. |
+| `src/game/weapons/gun-runtime-001.ts` | Define per-weapon socket alignment and ready/ADS placement where the authored asset contract requires it. |
+| `src/test/reese-first-person-viewmodel.test.ts`, `src/test/lms-fpv-001.test.ts` | Verify asset names and clips, socket basis, one weapon instance, ready/ADS transitions, and third-person restoration. |
 
-1. Confirm the unmodified imported mesh visibly deforms when the wrist moves. Repeat after extraction. Capture both states from the same camera.
-2. Place wrist and grip markers in a shared frame. If markers meet while the hand stays behind, trace triangle ownership, skin indices, linked nodes and bind matrices. If markers miss, inspect camera-space transforms, shoulder reach and the static pose. Identify any unexpected geometry by mesh name.
-3. Capture a marker-free browser frame showing a continuous support forearm from the lower viewport edge to the rifle, visible firing-hand contact where the framing exposes it, and no stray mesh or exaggerated gap around the stock. Capture a marked frame showing the corresponding joint and grip positions.
-4. Use the accepted static frame as the baseline for a later integration plan covering ADS, animation, weapon switching and third-person regression checks. Keep this spike isolated until its visual result is established.
-
-Vercel previews require separate owner authorization.
+The new asset is a dependency of the implementation. Retain the editable DCC source for future pose revisions. The first browser review is the go/no-go gate for production integration.
 
 ## Archived visual log for tests 01 and 02
 
