@@ -37,7 +37,7 @@ export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement
     const viewmodel = new TransformNode("Authored M4A1 ready placement", scene);
     viewmodel.parent = camera;
     viewmodel.position.set(.13, -.17, -.37);
-    viewmodel.rotation.y = .13;
+    viewmodel.rotation.set(.038, .105, 0);
     for (const root of asset.rootNodes) root.parent = viewmodel;
 
     const weapon = createReeseWeapon001(scene, "m4a1");

@@ -83,6 +83,8 @@ def hand(name, palm_rings, fingers):
     decimate = obj.modifiers.new('Reduce hand tessellation', 'DECIMATE')
     decimate.ratio = .28
     bpy.ops.object.modifier_apply(modifier=decimate.name)
+    obj.data.validate(verbose=True)
+    obj.data.update()
     return obj
 
 left_wrist = (-.1, .0734, -.2098)
@@ -97,18 +99,18 @@ left_sleeve = loft('Support sleeve', [
     (-.095,.072,-.214,.034,.024),
 ], cloth, sides=24, folds=.075, cuff_start=9)
 right_sleeve = loft('Firing sleeve', [
-    (.32,-.26,.32,.083,.065),(.25,-.22,.27,.076,.061),
-    (.183,-.177,.233,.069,.054),(.146,-.137,.212,.066,.052),
-    (.119,-.096,.193,.057,.048),(.093,-.060,.173,.051,.043),
-    (.071,-.027,.153,.046,.036),(.048,.010,.138,.041,.032),
+    (.23,-.34,.30,.075,.057),(.20,-.28,.25,.068,.054),
+    (.161,-.218,.216,.061,.049),(.128,-.163,.19,.058,.045),
+    (.104,-.114,.172,.051,.041),(.080,-.071,.155,.046,.037),
+    (.061,-.032,.141,.041,.032),(.042,.009,.132,.037,.028),
     (.033,.044,.128,.034,.026), (*right_wrist,.032,.024),
     (.023,.059,.118,.031,.024),
 ], cloth, sides=24, folds=.075, cuff_start=7)
 
 support_digits = []
-for i, z in enumerate((-.248, -.226, -.205, -.185)):
+for z in (-.250, -.226, -.202, -.179):
     support_digits.append([
-        (-.024,.036,z,.012,.010),(-.005,.036,z-.004,.011,.010),
+        (-.029,.033,z,.010,.009),(-.005,.034,z-.004,.009,.008),
         (.016,.048,z-.008,.010,.009),(.028,.069,z-.010,.008,.008),
         (.026,.085,z-.012,.004,.004),
     ])
@@ -116,10 +118,11 @@ support_digits.append([
     (-.060,.062,-.244,.015,.013),(-.041,.078,-.261,.014,.012),
     (-.027,.094,-.274,.011,.010),(-.014,.098,-.283,.004,.004),
 ])
+# Separate the knuckle silhouettes while keeping the palm under the front assembly.
 left_hand = hand('Support hand', [
     (*left_wrist,.027,.019),(-.082,.061,-.219,.032,.021),
-    (-.064,.048,-.221,.039,.021),(-.043,.042,-.220,.042,.020),
-    (-.023,.038,-.219,.036,.014),
+    (-.064,.045,-.221,.036,.018),(-.043,.036,-.220,.039,.018),
+    (-.023,.034,-.219,.035,.013),
 ], support_digits)
 
 firing_digits = []
@@ -136,10 +139,17 @@ firing_digits.extend([
      (-.013,.050,.067,.010,.009),(-.018,.038,.059,.004,.004)],
 ])
 right_hand = hand('Firing hand', [
-    (*right_wrist,.025,.021),(.027,.049,.104,.035,.021),
-    (.029,.027,.083,.039,.023),(.028,.005,.071,.035,.020),
-    (.024,-.006,.068,.022,.016),
+    (*right_wrist,.022,.017),(.025,.045,.098,.027,.017),
+    (.027,.025,.079,.030,.018),(.027,.007,.065,.029,.017),
+    (.024,-.006,.058,.018,.013),
 ], firing_digits)
+
+# Seat the authored rear hand and sleeve farther inboard and forward,
+# separating their projected silhouette from the stock.
+rear_grip_offset = point((-.033, -.027, -.053))
+for rear_mesh in (right_sleeve, right_hand):
+    for vertex in rear_mesh.data.vertices:
+        vertex.co += rear_grip_offset
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
@@ -153,12 +163,13 @@ root.head = (0,0,0)
 root.tail = (0,0,.1)
 for name, shoulder, wrist in (
     ('Support', (-.35,-.22,.20), left_wrist),
-    ('Firing', (.32,-.26,.32), right_wrist),
+    ('Firing', (.23,-.34,.30), right_wrist),
 ):
     forearm = rig_data.edit_bones.new(name + 'Forearm')
-    forearm.head, forearm.tail, forearm.parent = point(shoulder), point(wrist), root
+    offset = rear_grip_offset if name == 'Firing' else Vector((0, 0, 0))
+    forearm.head, forearm.tail, forearm.parent = point(shoulder) + offset, point(wrist) + offset, root
     palm = rig_data.edit_bones.new(name + 'Hand')
-    palm.head = point(wrist)
+    palm.head = point(wrist) + offset
     palm.tail = palm.head + Vector((0,.065,0))
     palm.parent = forearm
 bpy.ops.object.mode_set(mode='OBJECT')
