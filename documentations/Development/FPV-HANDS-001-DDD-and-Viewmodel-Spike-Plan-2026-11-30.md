@@ -16,7 +16,7 @@
 
 ## Proposed implementation — authored first-person viewmodel
 
-**Status: awaiting implementation approval.** Build an original first-person asset for Reese from source art using a dedicated camera-space skeleton, purpose-built sleeve and hand meshes, and a weapon socket. Author the grip pose with the rifle present in the DCC scene. Bake the pose and animation into the export. The runtime plays the authored pose and attaches the existing weapon instance to the animated socket. The retired approach cloned and filtered the full-body rig, then tried to move the hands to a separately placed weapon using live IK. This implementation has no full-body extraction or runtime grip solver.
+**Implementation approved on 30 November 2026.** Build an original first-person asset for Reese from source art using a dedicated camera-space skeleton, purpose-built sleeve and hand meshes, and a weapon socket. Author the grip pose with the rifle present in the DCC scene. Bake the pose and animation into the export. The runtime plays the authored pose and attaches the existing weapon instance to the animated socket. The retired approach cloned and filtered the full-body rig, then tried to move the hands to a separately placed weapon using live IK. This implementation has no full-body extraction or runtime grip solver.
 
 ### Implementation sequence
 
@@ -36,6 +36,12 @@
 | `src/test/reese-first-person-viewmodel.test.ts`, `src/test/lms-fpv-001.test.ts` | Verify asset names and clips, socket basis, one weapon instance, ready/ADS transitions, and third-person restoration. |
 
 The new asset is a dependency of the implementation. Retain the editable DCC source for future pose revisions. The first browser review is the go/no-go gate for production integration.
+
+## Authored viewmodel review 01 — 30 November 2026
+
+The first candidate ships an original skinned Reese forearm and hand asset, the reproducible Blender source under `scripts/author_reese_m4a1.py`, and a ready-pose review scene at `/guns?review=reese-m4a1`. The scene mounts the existing M4A1 geometry to the authored socket. The North Heights runtime still uses the existing gameplay path while this gate is in review.
+
+Local Chromium/WebGL frames at 1366 × 768 and 844 × 390 show the support sleeve reaching the handguard, the firing hand at the rear grip and the stock continuing off-frame. The first local render exposed overlapping cuff geometry, which was removed by making the cuff a material region of the sleeve mesh. Final acceptance is pending the owner review. The plan allows a maximum of three visual attempts and directs the successor to run DDD on this branch if sessions are exhausted before acceptance.
 
 ## Archived visual log for tests 01 and 02
 

@@ -6,12 +6,20 @@ import {ChevronLeft,ChevronRight,RotateCcw} from "lucide-react";
 import {BackLink,PageShell} from "@/ui/menus/shell";
 import {pageHead} from "@/lib/page-head";
 import {GUNS_001,gunAt001} from "@/game/weapons/gun-inspection-registry-001";
+import {ReeseReadyReview} from "@/ui/menus/reese-ready-review";
 import type {GunInspectionScene001} from "@/game/weapons/gun-inspection-scene-001";
 
 export const Route=createFileRoute("/guns")({
  head:()=>pageHead("Guns | LMS","Inspect the extracted LMS weapon models."),
- component:GunGalleryPage
+ validateSearch:(search:Record<string,unknown>)=>({
+  review:search.review==="reese-m4a1" ? "reese-m4a1" as const : undefined,
+ }),
+ component:GunsPage
 });
+function GunsPage(){
+ const {review}=Route.useSearch();
+ return review==="reese-m4a1" ? <ReeseReadyReview/> : <GunGalleryPage/>;
+}
 type Perspective="side"|"front"|"top";
 function GunGalleryPage(){
  const canvas=useRef<HTMLCanvasElement>(null);
