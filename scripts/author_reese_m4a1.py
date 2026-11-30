@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
@@ -130,6 +130,7 @@ right_sleeve = loft('Firing sleeve', [
 
 # Sculpt the fingers individually so their terminal segments remain visible
 # along the handguard instead of merging into the palm silhouette.
+mpx9 = '--mpx9' in sys.argv[sys.argv.index('--') + 2:]
 support_digits = []
 for z, height, width in ((-.249,.075,.010), (-.226,.078,.010),
                          (-.204,.073,.009), (-.184,.066,.008)):
@@ -138,6 +139,10 @@ for z, height, width in ((-.249,.075,.010), (-.226,.078,.010),
         (.013,.037,z+.018,width,.009),(.039,height-.032,z+.032,width*.8,.008),
         (.050,height-.025,z+.036,width*.7,.006),(.047,height-.018,z+.039,.004,.004),
     ])
+if mpx9:
+    for chain in support_digits:
+        for index, (x, y, z, width, depth) in enumerate(chain[3:], start=3):
+            chain[index] = (x - .011 * (index - 2), y + .009 * (index - 2), z - .005 * (index - 2), width, depth)
 support_digits.append([
     (-.061,.054,-.228,.014,.012),(-.049,.070,-.243,.012,.010),
     (-.036,.082,-.253,.011,.009),(-.029,.091,-.260,.009,.007),
@@ -171,6 +176,34 @@ right_hand = hand('Firing hand', [
     (-.034,.012,.060,.035,.023),(-.040,.006,.048,.030,.021),
     (-.042,-.011,.039,.024,.017),(-.039,-.025,.037,.013,.012),
 ], firing_digits)
+
+# Retarget the released meshes in the authoring scene. Rotate around the
+# contact patch so the finger stack follows the MPX-9's upright foregrip.
+def reposition_support(mesh, pivot, rotation, displacement, sleeve=False):
+    for vertex in mesh.data.vertices:
+        posed = pivot + rotation @ (vertex.co - pivot) + displacement
+        # Keep the shoulder fixed and carry the cuff with the wrist.
+        weight = min(1, max(0, (vertex.co.y + .04) / .20)) if sleeve else 1
+        vertex.co = vertex.co.lerp(posed, weight)
+
+if mpx9:
+    pivot = point((0, .036, -.209))
+    rotation = Quaternion(Vector((1, 0, 0)), math.radians(84))
+    displacement = point((-.006, -.024, -.013))
+    reposition_support(left_hand, pivot, rotation, displacement)
+    reposition_support(left_sleeve, pivot, rotation, displacement, sleeve=True)
+    wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
+    left_wrist = (wrist.x, wrist.z, -wrist.y)
+
+    # The rear grips have near-identical profiles. Move the existing hand
+    # and cuff together to the slightly different MPX-9 mount.
+    displacement = point((0, -.002, .003))
+    for vertex in right_hand.data.vertices:
+        vertex.co += displacement
+    for vertex in right_sleeve.data.vertices:
+        weight = min(1, max(0, (vertex.co.z + .145) / .13))
+        vertex.co += displacement * weight
+    right_wrist = (right_wrist[0], right_wrist[1] - .002, right_wrist[2] + .003)
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
@@ -208,7 +241,7 @@ for pose_bone in rig.pose.bones:
     pose_bone.rotation_mode = 'QUATERNION'
     for frame in (1, 2):
         pose_bone.keyframe_insert(data_path='rotation_quaternion', frame=frame)
-rig.animation_data.action.name = 'M4A1_Ready'
+rig.animation_data.action.name = 'MPX9_Ready' if mpx9 else 'M4A1_Ready'
 bpy.context.scene.frame_set(1)
 output = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_suffix('.blend')))

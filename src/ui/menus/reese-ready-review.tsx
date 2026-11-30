@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
-export function ReeseReadyReview() {
+import type { ReeseReadyWeapon } from "@/game/character/reese-first-person-viewmodel";
+
+export function ReeseReadyReview({ weapon }: { weapon: ReeseReadyWeapon }) {
+  const label = weapon === "mpx9" ? "MPX-9" : "M4A1";
   const canvas = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState("Loading the authored ready pose…");
 
@@ -12,7 +15,7 @@ export function ReeseReadyReview() {
     void import("@/game/character/reese-first-person-viewmodel")
       .then(async ({ mountReeseFirstPersonReadyReview }) => {
         if (!active) return;
-        const release = await mountReeseFirstPersonReadyReview(target);
+        const release = await mountReeseFirstPersonReadyReview(target, weapon);
         if (!active) {
           release();
           return;
@@ -27,17 +30,17 @@ export function ReeseReadyReview() {
       active = false;
       dispose?.();
     };
-  }, []);
+  }, [weapon]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[#303b45] text-white">
       <canvas
         ref={canvas}
-        aria-label="Reese holding the M4A1 in a static first-person ready pose"
+        aria-label={`Reese holding the ${label} in a static first-person ready pose`}
         className="block h-full w-full"
       />
       <header className="pointer-events-none absolute left-4 top-4">
-        <h1 className="text-sm font-semibold">Reese · M4A1 ready pose</h1>
+        <h1 className="text-sm font-semibold">Reese · {label} ready pose</h1>
         {status && <p role="status" className="mt-1 text-sm">{status}</p>}
       </header>
       {!status && (
