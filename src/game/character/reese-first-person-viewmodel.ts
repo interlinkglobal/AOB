@@ -6,17 +6,23 @@ import {
 import "@babylonjs/loaders/glTF";
 import { createReeseWeapon001, reeseFirstPersonWeaponPose001 } from "../weapons/gun-runtime-001";
 
-const ASSET_URL = "/GLBs/Characters/ReeseFirstPerson.glb";
+export type ReeseReadyWeapon = "m4a1" | "mpx9";
 
-export async function loadReeseFirstPersonViewmodel(scene: Scene) {
-  const asset = await loadAssetContainerAsync(ASSET_URL, scene);
+const READY_ASSETS = {
+  m4a1: { file: "ReeseFirstPerson.glb", clip: "M4A1_Ready", depth: .37 },
+  mpx9: { file: "ReeseFirstPersonMpx9.glb", clip: "MPX9_Ready", depth: .33 },
+} as const;
+
+export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReadyWeapon = "m4a1") {
+  const { file, clip, depth } = READY_ASSETS[id];
+  const asset = await loadAssetContainerAsync(`/GLBs/Characters/${file}`, scene);
   const socket = asset.transformNodes.find(node => node.name === "WeaponSocket");
-  const ready = asset.animationGroups.find(group => group.name === "M4A1_Ready");
+  const ready = asset.animationGroups.find(group => group.name === clip);
   if (!socket || !ready || !asset.skeletons.length) {
     asset.dispose();
-    throw new Error("Reese viewmodel requires WeaponSocket, M4A1_Ready, and a skin.");
+    throw new Error(`Reese ${id} viewmodel requires WeaponSocket, ${clip}, and a skin.`);
   }
-  const placement = new TransformNode("Authored M4A1 viewmodel", scene);
+  const placement = new TransformNode(`Authored ${id} viewmodel`, scene);
   placement.setEnabled(false);
   const loaded = asset.rootNodes.slice();
   asset.addAllToScene();
@@ -24,7 +30,7 @@ export async function loadReeseFirstPersonViewmodel(scene: Scene) {
   ready.start(true);
 
   const rightHanded = scene.useRightHandedSystem;
-  const hipPosition = new Vector3(.13, -.17, rightHanded ? -.37 : .37);
+  const hipPosition = new Vector3(.13, -.17, rightHanded ? -depth : depth);
   const hipRotation = rightHanded
     ? Quaternion.FromEulerAngles(.038, .105, 0)
     // Babylon's left-handed glTF import reflects X. Rotate the placement so
@@ -32,7 +38,7 @@ export async function loadReeseFirstPersonViewmodel(scene: Scene) {
     : Quaternion.FromEulerAngles(-.038, -.105, 0).multiply(
       Quaternion.FromEulerAngles(0, Math.PI, 0),
     );
-  const [x, y, z] = reeseFirstPersonWeaponPose001("m4a1", true).position;
+  const [x, y, z] = reeseFirstPersonWeaponPose001(id, true).position;
   const adsPosition = new Vector3(x, y, rightHanded ? -z : z);
   const adsRotation = Quaternion.FromEulerAngles(0, rightHanded ? 0 : Math.PI, 0);
   placement.rotationQuaternion = hipRotation.clone();
@@ -78,7 +84,7 @@ export async function loadReeseFirstPersonViewmodel(scene: Scene) {
   };
 }
 
-export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement) {
+export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement, id: ReeseReadyWeapon = "m4a1") {
   const engine = new Engine(canvas, true);
   const scene = new Scene(engine);
   // The authored socket and LMS gun geometry share a right-handed source basis.
@@ -96,9 +102,9 @@ export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement
   key.intensity = 1.15;
 
   try {
-    const viewmodel = await loadReeseFirstPersonViewmodel(scene);
+    const viewmodel = await loadReeseFirstPersonViewmodel(scene, id);
     viewmodel.attach(camera, false);
-    const weapon = createReeseWeapon001(scene, "m4a1");
+    const weapon = createReeseWeapon001(scene, id);
     weapon.parent = viewmodel.socket;
     weapon.rotation.setAll(0);
     weapon.setEnabled(true);

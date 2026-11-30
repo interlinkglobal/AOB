@@ -13,7 +13,7 @@ import {
 import { Space } from "@babylonjs/core/Maths/math.axis";
 import {createReeseMuzzleSpark010} from "./reese-muzzle-spark-010";
 import {advanceReeseAutomaticFireCadence001} from "./reese-automatic-fire-012";
-import {loadReeseFirstPersonViewmodel} from "./reese-first-person-viewmodel";
+import {loadReeseFirstPersonViewmodel,type ReeseReadyWeapon} from "./reese-first-person-viewmodel";
 import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
 import { gtdLoadingLedger as audit } from "../../lib/real-loading-ledger";
@@ -250,8 +250,9 @@ export function createReesePlayer001(scene:Scene,
  let selectedWeapon:ReeseWeaponId001|null=null;
  let weaponMount:Mesh|null=null;
  let firstPersonMount:TransformNode|null=null;
- let authoredViewmodel:Awaited<ReturnType<typeof loadReeseFirstPersonViewmodel>>|null=null;
- let authoredLoadStarted=false;
+ const authoredViewmodels:Partial<Record<ReeseReadyWeapon,Awaited<ReturnType<typeof loadReeseFirstPersonViewmodel>>>>={};
+ const authoredLoadsStarted=new Set<ReeseReadyWeapon>();
+ let activeAuthoredWeapon:ReeseReadyWeapon|null=null;
  let supportHandBone:Bone|null=null;
  let supportHandReferenceMesh:AbstractMesh|null=null;
  let supportGripDiagnosticSeconds=0;
@@ -755,6 +756,7 @@ export function createReesePlayer001(scene:Scene,
   if(!active)return;
   if(firstPersonActive&&firstPersonMount&&selectedWeapon){
    const root=weaponRoots[selectedWeapon];
+   const authoredViewmodel=activeAuthoredWeapon?authoredViewmodels[activeAuthoredWeapon]:undefined;
    if(root&&authoredViewmodel&&root.parent===authoredViewmodel.socket){
     authoredViewmodel.update(aiming,1-Math.exp(-Math.max(0,dt)*14));
    }else if(root&&root.parent===firstPersonMount){
@@ -824,36 +826,45 @@ export function createReesePlayer001(scene:Scene,
   else console.info("[LMS-GUN-002] Support wrist/gripL alignment",result);
  }
  function hideAuthoredViewmodel(){
-  if(!authoredViewmodel)return;
-  const rifle=weaponRoots.m4a1;
-  if(rifle?.parent===authoredViewmodel.socket)rifle.parent=weaponMount;
-  authoredViewmodel.hide();
+  const id=activeAuthoredWeapon;
+  if(!id)return;
+  const viewmodel=authoredViewmodels[id];
+  const root=weaponRoots[id];
+  if(root&&viewmodel&&root.parent===viewmodel.socket)root.parent=weaponMount;
+  viewmodel?.hide();
+  activeAuthoredWeapon=null;
  }
  function syncAuthoredViewmodel(){
   const mount=firstPersonMount;
-  const rifle=weaponRoots.m4a1;
-  if(!firstPersonActive||!mount||!rifle||selectedWeapon!=="m4a1"||
+  const id=selectedWeapon;
+  if(!firstPersonActive||!mount||(id!=="m4a1"&&id!=="mpx9")||
    handItem!=="gun"||!controlled||hiddenDriving){
    hideAuthoredViewmodel();
    return false;
   }
-  if(!authoredViewmodel){
-   if(!authoredLoadStarted){
-    authoredLoadStarted=true;
-    void loadReeseFirstPersonViewmodel(scene).then(viewmodel=>{
-     if(closed){viewmodel.dispose();return;}
-     authoredViewmodel=viewmodel;
-     alignWeaponMountToCharacterForward();
-    }).catch(error=>console.warn("[LMS-FPV] Authored M4A1 unavailable; using existing mount",error));
+  if(activeAuthoredWeapon!==id)hideAuthoredViewmodel();
+  const root=weaponRoots[id];
+  if(!root)return false;
+
+  const viewmodel=authoredViewmodels[id];
+  if(!viewmodel){
+   if(!authoredLoadsStarted.has(id)){
+    authoredLoadsStarted.add(id);
+    void loadReeseFirstPersonViewmodel(scene,id).then(loaded=>{
+     if(closed){loaded.dispose();return;}
+     authoredViewmodels[id]=loaded;
+     if(selectedWeapon===id)alignWeaponMountToCharacterForward();
+    }).catch(error=>console.warn(`[LMS-FPV] Authored ${id} unavailable; using existing mount`,error));
    }
    return false;
   }
-  if(rifle.parent!==authoredViewmodel.socket){
-   authoredViewmodel.attach(mount,aiming,mount.parent as Camera);
-   rifle.parent=authoredViewmodel.socket;
-   rifle.position.setAll(0);
-   rifle.rotationQuaternion=Quaternion.Identity();
+  if(root.parent!==viewmodel.socket){
+   viewmodel.attach(mount,aiming,mount.parent as Camera);
+   root.parent=viewmodel.socket;
+   root.position.setAll(0);
+   root.rotationQuaternion=Quaternion.Identity();
   }
+  activeAuthoredWeapon=id;
   return true;
  }
  function alignWeaponMountToCharacterForward(){
@@ -1081,7 +1092,7 @@ export function createReesePlayer001(scene:Scene,
    for(const group of composedGroups){group.stop();group.dispose();}
    composedGroups.length=0;
    hideAuthoredViewmodel();
-   authoredViewmodel?.dispose();authoredViewmodel=null;
+   for(const viewmodel of Object.values(authoredViewmodels))viewmodel.dispose();
    firstPersonMount?.dispose(false);firstPersonMount=null;
    weaponMount?.dispose(false,true);weaponMount=null;
    for(const id of Object.keys(weaponRoots) as ReeseWeaponId001[])delete weaponRoots[id];
