@@ -265,7 +265,6 @@ export function createReesePlayer001(scene:Scene,
  const firstPersonHiddenMeshes:{mesh:AbstractMesh;visibility:number;isVisible:boolean}[]=[];
  const removedLegacyWeaponMeshes:string[]=[];
  const weaponPattern=/(?:^|[^a-z])(gun|pistol|weapon|revolver|firearm|handgun)(?:$|[^a-z])/i;
- const firstPersonHeadPattern=/(head|hair|eyebrow|eye|face|teeth|tongue)/i;
  let combatRemaining=0;
  let lastAttackAt=-Infinity;
  let combatHeld=false;
@@ -298,9 +297,8 @@ export function createReesePlayer001(scene:Scene,
    hideAuthoredViewmodel();
    firstPersonMount?.dispose(false);firstPersonMount=null;
   }
-  // Keep the real Reese GLB, skeleton and weapon hand mount alive. Only hide
-  // facial/head meshes on this local camera so the camera does not sit inside
-  // Reese's face. Other clients retain the complete character representation.
+  // The eye camera sits inside the animated world rig. Exclude its geometry
+  // from local first person while the skeleton and separate viewmodel stay live.
   for(const entry of firstPersonHiddenMeshes){
    entry.mesh.visibility=enabled?0:entry.visibility;
    entry.mesh.isVisible=enabled?false:entry.isVisible;
@@ -508,11 +506,8 @@ export function createReesePlayer001(scene:Scene,
     mesh.dispose(false,false);
     continue;
    }
-   if(firstPersonHeadPattern.test(names.join(" "))||
-    mats.some(material=>firstPersonHeadPattern.test(material.name))){
-    firstPersonHiddenMeshes.push({mesh,visibility:mesh.visibility,isVisible:mesh.isVisible});
-    if(firstPersonActive){mesh.visibility=0;mesh.isVisible=false;}
-   }
+   firstPersonHiddenMeshes.push({mesh,visibility:mesh.visibility,isVisible:mesh.isVisible});
+   if(firstPersonActive){mesh.visibility=0;mesh.isVisible=false;}
    const box=mesh.getBoundingInfo().boundingBox;
    minX=Math.min(minX,box.minimumWorld.x);
    minY=Math.min(minY,box.minimumWorld.y);
@@ -642,7 +637,6 @@ export function createReesePlayer001(scene:Scene,
   active.start(true);
   report.activeClip=active.name;
   anchor.setEnabled(controlled&&!hiddenDriving);
-  if(firstPersonHiddenMeshes.length===0)console.warn("[LMS-FPV-001] Reese head mesh was not identified by name/material; inspect first-person camera clipping.");
   audit.finish(instantiateId,`${meshCount} meshes; ${boneCount} rig bones; ${report.animations} embedded clips`);
   console.info("[REESE-001] playable GLB ready",report);
  })().catch(error=>{

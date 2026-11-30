@@ -65,6 +65,10 @@ The owner accepted preview `e633ac4` with one clothing correction before finger 
 
 The owner accepted `813c75e` and authorized North Heights integration and preview. The live M4A1 uses the accepted asset and existing weapon instance. The hands and rifle transition as a unit with ADS. The original camera-mounted presentation remains available while the asset loads and for MPX-9 and P-19. This integration uses the existing ready clip; authored recoil and additional weapon assets are later milestones.
 
+### North Heights integration review — local body clipping
+
+The owner confirmed the M4A1 and hands render properly in `2013178` and reported intermittent interior face geometry in first person. This integration defect is excluded from the DDD attempt tally. The eye camera is within the animated world rig. Mesh-name matching can miss skin that shares a primitive with the body, and the shorter near plane exposes geometry close to the eye. Exclude all local world Reese render meshes during first person and restore their saved visibility on exit. Keep the camera pose, collider, skeleton and separate camera-space weapon and hands independent of that visibility change.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log
