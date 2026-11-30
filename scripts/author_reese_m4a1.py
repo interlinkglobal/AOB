@@ -68,10 +68,25 @@ def loft(name, rings, mat, sides=16, folds=0, cuff_start=None, squared_cuff=Fals
             polygon.material_index = 1
     return obj
 
+def digit_rings(chain):
+    """Keep joint bulges, narrow creases and rounded tips in the export."""
+    rings = [chain[0]]
+    for index, joint in enumerate(chain[1:-1], start=1):
+        previous, following = chain[index - 1], chain[index + 1]
+        before = tuple(a + (b - a) * .78 for a, b in zip(previous, joint))
+        after = tuple(a + (b - a) * .22 for a, b in zip(joint, following))
+        rings.append((*before[:3], before[3] * .91, before[4] * .88))
+        rings.append((*joint[:3], joint[3] * 1.07, joint[4] * 1.05))
+        rings.append(after)
+    terminal = chain[-1]
+    tip = tuple(a + (b - a) * .85 for a, b in zip(chain[-2], terminal))
+    rings.extend((tip, (*terminal[:3], terminal[3] * .72, terminal[4] * .72)))
+    return rings
+
 def hand(name, palm_rings, fingers):
     parts = [loft(name, palm_rings, skin)]
     for index, chain in enumerate(fingers):
-        parts.append(loft(name + ' digit ' + str(index + 1), chain, skin, 10))
+        parts.append(loft(name + ' digit ' + str(index + 1), digit_rings(chain), skin, 14))
     bpy.ops.object.select_all(action='DESELECT')
     for part in parts:
         part.select_set(True)
@@ -80,7 +95,7 @@ def hand(name, palm_rings, fingers):
     obj = parts[0]
     remesh = obj.modifiers.new('Continuous hand surface', 'REMESH')
     remesh.mode = 'VOXEL'
-    remesh.voxel_size = .0025
+    remesh.voxel_size = .0018
     remesh.use_smooth_shade = True
     bpy.ops.object.modifier_apply(modifier=remesh.name)
     smooth = obj.modifiers.new('Soften knuckle transitions', 'SMOOTH')
@@ -88,7 +103,7 @@ def hand(name, palm_rings, fingers):
     smooth.iterations = 2
     bpy.ops.object.modifier_apply(modifier=smooth.name)
     decimate = obj.modifiers.new('Reduce hand tessellation', 'DECIMATE')
-    decimate.ratio = .22
+    decimate.ratio = .16
     bpy.ops.object.modifier_apply(modifier=decimate.name)
     obj.data.validate(verbose=True)
     obj.data.update()
@@ -102,8 +117,8 @@ left_sleeve = loft('Support sleeve', [
     (-.222,-.11,-.022,.068,.060),(-.20,-.074,-.068,.063,.053),
     (-.175,-.038,-.107,.057,.048),(-.154,-.005,-.135,.051,.043),
     (-.127,.012,-.158,.046,.035),(-.109,.026,-.184,.037,.028),
-    (-.099,.038,-.199,.029,.023),(-.093,.043,-.206,.028,.022),
-    (-.091,.045,-.208,.027,.021),
+    (-.099,.038,-.199,.030,.024),(-.086,.044,-.209,.030,.023),
+    (-.077,.045,-.212,.030,.023),(-.073,.045,-.213,.029,.022),
 ], cloth, sides=24, folds=.075, cuff_start=9, squared_cuff=True)
 right_sleeve = loft('Firing sleeve', [
     (.198,-.375,.247,.075,.057),(.171,-.307,.217,.068,.054),
