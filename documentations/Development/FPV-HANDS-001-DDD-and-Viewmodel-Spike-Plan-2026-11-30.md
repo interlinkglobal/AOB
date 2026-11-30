@@ -47,6 +47,12 @@ Local Chromium/WebGL frames at 1366 × 768 and 844 × 390 show the support sleev
 
 The owner accepted the direction shown by Vercel commit `7890980` and kept the visual attempt count at **1 of 3**. The weapon now reads as held. For the next adjustment, the annotated frames call for a distinct support palm and fingers, a rear hand that reads directly on the grip near the magazine, a sleeve that enters from below and follows the wrist into that grip, and a clean upper stock silhouette. The front of the rifle should come slightly up and right in the ready frame. The owner authorized these adjustments to proceed after recording the checkpoint.
 
+### Owner review — hand anatomy stage accepted
+
+The owner accepted the stage shown in Vercel preview [`0b26c4d`](https://age-of-abundance-nrx78hha1-kuzivakwashetembo8s-projects.vercel.app/guns?review=reese-m4a1) as close to the intended outcome. The accompanying review frame and pose reference are `image(20261130-120744).png` and `image(20261130-120822).png`.
+
+The rear hand is the remaining pose defect before finger refinement. From the first-person camera, an upright digit reads against the magazine, the bottom crop hides much of the hand, and the cuff obscures the wrist transition. The side render places the hand at the grip behind the magazine. In the next pass, keep the front hand, camera and weapon socket fixed. Rework the rear wrist, cuff and back-of-hand silhouette around the existing grip position. A reviewer should be able to trace sleeve to wrist to hand and identify the grip contact in first person before judging finger detail. Recheck the side angle for contact and clipping.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log
