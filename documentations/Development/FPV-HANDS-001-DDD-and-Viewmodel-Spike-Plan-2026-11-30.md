@@ -43,6 +43,10 @@ The first candidate ships an original skinned Reese forearm and hand asset, the 
 
 Local Chromium/WebGL frames at 1366 × 768 and 844 × 390 show the support sleeve reaching the handguard, the firing hand at the rear grip and the stock continuing off-frame. The first local render exposed overlapping cuff geometry, which was removed by making the cuff a material region of the sleeve mesh. Final acceptance is pending the owner review. The plan allows a maximum of three visual attempts and directs the successor to run DDD on this branch if sessions are exhausted before acceptance.
 
+### Owner review — accepted stage, attempt 1
+
+The owner accepted the direction shown by Vercel commit `7890980` and kept the visual attempt count at **1 of 3**. The weapon now reads as held. For the next adjustment, the annotated frames call for a distinct support palm and fingers, a rear hand that reads directly on the grip near the magazine, a sleeve that enters from below and follows the wrist into that grip, and a clean upper stock silhouette. The front of the rifle should come slightly up and right in the ready frame. The owner authorized these adjustments to proceed after recording the checkpoint.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log
