@@ -189,7 +189,7 @@ def reposition_support(mesh, pivot, rotation, displacement, sleeve=False):
 if mpx9:
     pivot = point((0, .036, -.209))
     rotation = Quaternion(Vector((1, 0, 0)), math.radians(84))
-    displacement = point((-.006, -.024, -.013))
+    displacement = point((-.006, -.024, .009))
     reposition_support(left_hand, pivot, rotation, displacement)
     reposition_support(left_sleeve, pivot, rotation, displacement, sleeve=True)
     wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
