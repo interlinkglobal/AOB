@@ -11,9 +11,8 @@ import type {GunInspectionScene001} from "@/game/weapons/gun-inspection-scene-00
 
 export const Route=createFileRoute("/guns")({
  head:()=>pageHead("Guns | LMS","Inspect the extracted LMS weapon models."),
- validateSearch:(search:Record<string,unknown>)=>({
-  review:search.review==="reese-m4a1" ? "reese-m4a1" as const : undefined,
- }),
+ validateSearch:(search:Record<string,unknown>):{review?:"reese-m4a1"}=>
+  search["review"]==="reese-m4a1" ? {review:"reese-m4a1"} : {},
  component:GunsPage
 });
 function GunsPage(){
