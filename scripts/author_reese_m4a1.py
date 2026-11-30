@@ -73,83 +73,91 @@ def hand(name, palm_rings, fingers):
     obj = parts[0]
     remesh = obj.modifiers.new('Continuous hand surface', 'REMESH')
     remesh.mode = 'VOXEL'
-    remesh.voxel_size = .004
+    remesh.voxel_size = .0025
     remesh.use_smooth_shade = True
     bpy.ops.object.modifier_apply(modifier=remesh.name)
     smooth = obj.modifiers.new('Soften knuckle transitions', 'SMOOTH')
-    smooth.factor = .55
-    smooth.iterations = 3
+    smooth.factor = .35
+    smooth.iterations = 2
     bpy.ops.object.modifier_apply(modifier=smooth.name)
     decimate = obj.modifiers.new('Reduce hand tessellation', 'DECIMATE')
-    decimate.ratio = .28
+    decimate.ratio = .22
     bpy.ops.object.modifier_apply(modifier=decimate.name)
     obj.data.validate(verbose=True)
     obj.data.update()
     return obj
 
-left_wrist = (-.1, .0734, -.2098)
+left_wrist = (-.090, .048, -.2098)
 right_wrist = (.0251, .06, .1223)
 left_sleeve = loft('Support sleeve', [
     (-.35,-.22,.20,.086,.064),(-.31,-.19,.12,.080,.062),
     (-.27,-.16,.053,.073,.061),(-.24,-.135,.015,.075,.060),
     (-.222,-.11,-.022,.068,.060),(-.20,-.074,-.068,.063,.053),
     (-.175,-.038,-.107,.057,.048),(-.154,-.005,-.135,.051,.043),
-    (-.135,.022,-.158,.048,.038),(-.116,.050,-.184,.041,.031),
-    (-.108,.065,-.201,.037,.028), (*left_wrist,.035,.025),
-    (-.095,.072,-.214,.034,.024),
+    (-.127,.012,-.158,.046,.035),(-.109,.026,-.184,.037,.028),
+    (-.099,.038,-.199,.030,.024), (*left_wrist,.028,.022),
+    (-.087,.049,-.212,.027,.021),
 ], cloth, sides=24, folds=.075, cuff_start=9)
 right_sleeve = loft('Firing sleeve', [
     (.23,-.34,.30,.075,.057),(.20,-.28,.25,.068,.054),
     (.161,-.218,.216,.061,.049),(.128,-.163,.19,.058,.045),
     (.104,-.114,.172,.051,.041),(.080,-.071,.155,.046,.037),
     (.061,-.032,.141,.041,.032),(.042,.009,.132,.037,.028),
-    (.033,.044,.128,.034,.026), (*right_wrist,.032,.024),
-    (.023,.059,.118,.031,.024),
+    (.033,.044,.128,.030,.023), (*right_wrist,.026,.021),
+    (.023,.059,.118,.025,.020),
 ], cloth, sides=24, folds=.075, cuff_start=7)
 
+# Sculpt the fingers individually so their terminal segments remain visible
+# along the handguard instead of merging into the palm silhouette.
 support_digits = []
-for z in (-.250, -.226, -.202, -.179):
+for z, height, width in ((-.249,.075,.010), (-.226,.078,.010),
+                         (-.204,.073,.009), (-.184,.066,.008)):
     support_digits.append([
-        (-.029,.033,z,.010,.009),(-.005,.034,z-.004,.009,.008),
-        (.016,.048,z-.008,.010,.009),(.028,.069,z-.010,.008,.008),
-        (.026,.085,z-.012,.004,.004),
+        (-.027,.033,z,width,.010),(-.009,.032,z+.008,width,.010),
+        (.013,.037,z+.018,width,.009),(.039,height-.032,z+.032,width*.8,.008),
+        (.050,height-.025,z+.036,width*.7,.006),(.047,height-.018,z+.039,.004,.004),
     ])
 support_digits.append([
-    (-.060,.062,-.244,.015,.013),(-.041,.078,-.261,.014,.012),
-    (-.027,.094,-.274,.011,.010),(-.014,.098,-.283,.004,.004),
+    (-.061,.054,-.228,.014,.012),(-.049,.070,-.243,.012,.010),
+    (-.036,.082,-.253,.011,.009),(-.029,.091,-.260,.009,.007),
+    (-.023,.092,-.266,.005,.005),
 ])
-# Separate the knuckle silhouettes while keeping the palm under the front assembly.
 left_hand = hand('Support hand', [
-    (*left_wrist,.027,.019),(-.082,.061,-.219,.032,.021),
-    (-.064,.045,-.221,.036,.018),(-.043,.036,-.220,.039,.018),
-    (-.023,.034,-.219,.035,.013),
+    (*left_wrist,.023,.017),(-.066,.043,-.215,.030,.020),
+    (-.050,.038,-.213,.037,.019),(-.030,.033,-.207,.037,.017),
+    (-.014,.033,-.204,.034,.013),
 ], support_digits)
 
+# The wrist and cuff move as a pair. Sculpt the palm and digits in their
+# final authored positions relative to the existing rifle mesh.
+rear_grip_offset = point((-.033, -.027, -.053))
+for vertex in right_sleeve.data.vertices:
+    vertex.co += rear_grip_offset
 firing_digits = []
-for i, y in enumerate((.017, -.002, -.021)):
-    z = .048 + .012 * i
+for y, z, width in ((-.022,.022,.010),(-.043,.029,.009),(-.061,.038,.008)):
     firing_digits.append([
-        (.027,y,z+.020,.011,.010),(.016,y-.005,z,.010,.009),
-        (.002,y-.004,z-.005,.009,.008),(-.013,y,z+.004,.004,.004),
+        (-.035,y,z+.017,width,.009),(-.041,y-.004,z+.003,width,.009),
+        (-.032,y-.003,z-.006,width,.008),(-.017,y,z-.006,width*.8,.006),
+        (-.009,y+.004,z-.003,.004,.004),
     ])
 firing_digits.extend([
-    [(.030,.038,.058,.011,.010),(.029,.043,.031,.010,.009),
-     (.024,.044,.011,.008,.007),(.018,.040,.001,.004,.004)],
-    [(.018,.067,.094,.015,.013),(.003,.061,.080,.013,.011),
-     (-.013,.050,.067,.010,.009),(-.018,.038,.059,.004,.004)],
+    [(-.031,-.006,.032,.010,.009),(-.036,.006,.020,.009,.008),
+     (-.034,.013,.003,.008,.007),(-.028,.015,-.013,.007,.006),
+     (-.024,.015,-.019,.004,.004)],
+    [(-.012,.021,.068,.013,.010),(.001,.023,.062,.012,.009),
+     (.011,.015,.051,.010,.008),(.016,.007,.042,.007,.006),
+     (.014,.001,.038,.004,.004)],
 ])
 right_hand = hand('Firing hand', [
-    (*right_wrist,.022,.017),(.025,.045,.098,.027,.017),
-    (.027,.025,.079,.030,.018),(.027,.007,.065,.029,.017),
-    (.024,-.006,.058,.018,.013),
+    (-.008,.033,.069,.020,.016),(-.020,.019,.060,.024,.017),
+    (-.030,-.004,.051,.028,.017),(-.032,-.031,.048,.028,.017),
+    (-.030,-.052,.049,.022,.014),(-.026,-.063,.050,.010,.009),
 ], firing_digits)
-
-# Seat the authored rear hand and sleeve farther inboard and forward,
-# separating their projected silhouette from the stock.
-rear_grip_offset = point((-.033, -.027, -.053))
-for rear_mesh in (right_sleeve, right_hand):
-    for vertex in rear_mesh.data.vertices:
-        vertex.co += rear_grip_offset
+# Preserve the cuff join and turn the visible back of the hand slightly
+# toward the review camera as it approaches the grip.
+for vertex in right_hand.data.vertices:
+    weight = min(1, max(0, (.033 - vertex.co.z) / .050))
+    vertex.co += point((-.026, .029, .024)) * weight
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
