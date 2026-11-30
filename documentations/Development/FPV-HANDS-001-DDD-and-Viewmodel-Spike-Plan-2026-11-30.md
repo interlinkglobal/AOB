@@ -61,6 +61,10 @@ The owner accepted the rear hand’s shape in preview `f321c0f`. The marked fram
 
 The owner accepted preview `e633ac4` with one clothing correction before finger detailing. The support cuff should overlap the heel of the palm to hide the isolated skin edge marked in `image(20261130-125212).png`. Preserve the accepted grasp and review the cuff with the same first-person framing. Then refine the visible fingers before North Heights integration.
 
+### Owner acceptance and North Heights integration
+
+The owner accepted `813c75e` and authorized North Heights integration and preview. The live M4A1 uses the accepted asset and existing weapon instance. The hands and rifle transition as a unit with ADS. The original camera-mounted presentation remains available while the asset loads and for MPX-9 and P-19. This integration uses the existing ready clip; authored recoil and additional weapon assets are later milestones.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log

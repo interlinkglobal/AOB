@@ -1,11 +1,82 @@
 import {
   Color3, Color4, DirectionalLight, Engine, FreeCamera, HemisphericLight, Scene,
-  TransformNode, Vector3, loadAssetContainerAsync,
+  Quaternion, TransformNode, Vector3, loadAssetContainerAsync,
+  type Camera, type Node,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
-import { createReeseWeapon001 } from "../weapons/gun-runtime-001";
+import { createReeseWeapon001, reeseFirstPersonWeaponPose001 } from "../weapons/gun-runtime-001";
 
 const ASSET_URL = "/GLBs/Characters/ReeseFirstPerson.glb";
+
+export async function loadReeseFirstPersonViewmodel(scene: Scene) {
+  const asset = await loadAssetContainerAsync(ASSET_URL, scene);
+  const socket = asset.transformNodes.find(node => node.name === "WeaponSocket");
+  const ready = asset.animationGroups.find(group => group.name === "M4A1_Ready");
+  if (!socket || !ready || !asset.skeletons.length) {
+    asset.dispose();
+    throw new Error("Reese viewmodel requires WeaponSocket, M4A1_Ready, and a skin.");
+  }
+  const placement = new TransformNode("Authored M4A1 viewmodel", scene);
+  placement.setEnabled(false);
+  const loaded = asset.rootNodes.slice();
+  asset.addAllToScene();
+  for (const root of loaded) root.parent = placement;
+  ready.start(true);
+
+  const rightHanded = scene.useRightHandedSystem;
+  const hipPosition = new Vector3(.13, -.17, rightHanded ? -.37 : .37);
+  const hipRotation = rightHanded
+    ? Quaternion.FromEulerAngles(.038, .105, 0)
+    // Babylon's left-handed glTF import reflects X. Rotate the placement so
+    // the authored socket faces forward and the review silhouette is preserved.
+    : Quaternion.FromEulerAngles(-.038, -.105, 0).multiply(
+      Quaternion.FromEulerAngles(0, Math.PI, 0),
+    );
+  const [x, y, z] = reeseFirstPersonWeaponPose001("m4a1", true).position;
+  const adsPosition = new Vector3(x, y, rightHanded ? -z : z);
+  const adsRotation = Quaternion.FromEulerAngles(0, rightHanded ? 0 : Math.PI, 0);
+  placement.rotationQuaternion = hipRotation.clone();
+
+  const update = (aiming: boolean, alpha: number) => {
+    Vector3.LerpToRef(placement.position, aiming ? adsPosition : hipPosition, alpha, placement.position);
+    Quaternion.SlerpToRef(
+      placement.rotationQuaternion!, aiming ? adsRotation : hipRotation, alpha, placement.rotationQuaternion!,
+    );
+  };
+
+  let cameraWithNearPlane: { camera: Camera; original: number } | null = null;
+  const restoreNearPlane = () => {
+    if (!cameraWithNearPlane) return;
+    cameraWithNearPlane.camera.minZ = cameraWithNearPlane.original;
+    cameraWithNearPlane = null;
+  };
+
+  return {
+    socket,
+    attach(parent: Node, aiming: boolean, camera?: Camera) {
+      restoreNearPlane();
+      if (camera && camera.minZ > .035) {
+        cameraWithNearPlane = { camera, original: camera.minZ };
+        camera.minZ = .035;
+      }
+      placement.parent = parent;
+      update(aiming, 1);
+      placement.setEnabled(true);
+    },
+    hide() {
+      restoreNearPlane();
+      placement.setEnabled(false);
+      placement.parent = null;
+    },
+    update,
+    dispose() {
+      restoreNearPlane();
+      ready.stop();
+      asset.dispose();
+      placement.dispose();
+    },
+  };
+}
 
 export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true);
@@ -25,26 +96,12 @@ export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement
   key.intensity = 1.15;
 
   try {
-    const asset = await loadAssetContainerAsync(ASSET_URL, scene);
-    const socket = asset.transformNodes.find(node => node.name === "WeaponSocket");
-    const ready = asset.animationGroups.find(group => group.name === "M4A1_Ready");
-    if (!socket || !ready || !asset.skeletons.length) {
-      asset.dispose();
-      throw new Error("Reese viewmodel requires WeaponSocket, M4A1_Ready, and a skin.");
-    }
-
-    asset.addAllToScene();
-    const viewmodel = new TransformNode("Authored M4A1 ready placement", scene);
-    viewmodel.parent = camera;
-    viewmodel.position.set(.13, -.17, -.37);
-    viewmodel.rotation.set(.038, .105, 0);
-    for (const root of asset.rootNodes) root.parent = viewmodel;
-
+    const viewmodel = await loadReeseFirstPersonViewmodel(scene);
+    viewmodel.attach(camera, false);
     const weapon = createReeseWeapon001(scene, "m4a1");
-    weapon.parent = socket;
+    weapon.parent = viewmodel.socket;
     weapon.rotation.setAll(0);
     weapon.setEnabled(true);
-    ready.start(true);
 
     const size = new ResizeObserver(() => engine.resize());
     size.observe(canvas);
