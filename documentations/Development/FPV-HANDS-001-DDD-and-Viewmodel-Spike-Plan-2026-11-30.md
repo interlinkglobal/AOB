@@ -53,6 +53,10 @@ The owner accepted the stage shown in Vercel preview [`0b26c4d`](https://age-of-
 
 The rear hand is the remaining pose defect before finger refinement. From the first-person camera, an upright digit reads against the magazine, the bottom crop hides much of the hand, and the cuff obscures the wrist transition. The side render places the hand at the grip behind the magazine. In the next pass, keep the front hand, camera and weapon socket fixed. Rework the rear wrist, cuff and back-of-hand silhouette around the existing grip position. A reviewer should be able to trace sleeve to wrist to hand and identify the grip contact in first person before judging finger detail. Recheck the side angle for contact and clipping.
 
+### Owner review — rear-hand silhouette accepted
+
+The owner accepted the rear hand’s shape in preview `f321c0f`. The marked frame `image(20261130-123337).png` shows the two remaining pose changes: turn the hand around the handle behind the magazine so it reads as wrapping the handle, and give the front sleeve a squared, continuous cuff hem. Preserve the front hand, camera and socket. Review contact and clipping before finger detailing, then return the accepted pose to North Heights.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log
