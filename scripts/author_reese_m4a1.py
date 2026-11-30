@@ -88,7 +88,7 @@ def hand(name, palm_rings, fingers):
     return obj
 
 left_wrist = (-.090, .048, -.2098)
-right_wrist = (.0251, .06, .1223)
+right_wrist = (-.006, .027, .068)
 left_sleeve = loft('Support sleeve', [
     (-.35,-.22,.20,.086,.064),(-.31,-.19,.12,.080,.062),
     (-.27,-.16,.053,.073,.061),(-.24,-.135,.015,.075,.060),
@@ -99,12 +99,11 @@ left_sleeve = loft('Support sleeve', [
     (-.087,.049,-.212,.027,.021),
 ], cloth, sides=24, folds=.075, cuff_start=9)
 right_sleeve = loft('Firing sleeve', [
-    (.23,-.34,.30,.075,.057),(.20,-.28,.25,.068,.054),
-    (.161,-.218,.216,.061,.049),(.128,-.163,.19,.058,.045),
-    (.104,-.114,.172,.051,.041),(.080,-.071,.155,.046,.037),
-    (.061,-.032,.141,.041,.032),(.042,.009,.132,.037,.028),
-    (.033,.044,.128,.030,.023), (*right_wrist,.026,.021),
-    (.023,.059,.118,.025,.020),
+    (.198,-.375,.247,.075,.057),(.171,-.307,.217,.068,.054),
+    (.133,-.244,.185,.061,.049),(.105,-.194,.159,.056,.043),
+    (.079,-.145,.139,.049,.037),(.057,-.107,.121,.043,.032),
+    (.026,-.055,.095,.036,.027),(.010,-.015,.079,.029,.022),
+    (.001,.012,.073,.026,.020),(*right_wrist,.025,.019),
 ], cloth, sides=24, folds=.075, cuff_start=7)
 
 # Sculpt the fingers individually so their terminal segments remain visible
@@ -128,36 +127,28 @@ left_hand = hand('Support hand', [
     (-.014,.033,-.204,.034,.013),
 ], support_digits)
 
-# The wrist and cuff move as a pair. Sculpt the palm and digits in their
-# final authored positions relative to the existing rifle mesh.
-rear_grip_offset = point((-.033, -.027, -.053))
-for vertex in right_sleeve.data.vertices:
-    vertex.co += rear_grip_offset
+# Author the wrist and the broad back of the hand as one continuous silhouette.
+# The knuckle bulge approaches the receiver while the sleeve stays below it.
 firing_digits = []
-for y, z, width in ((-.022,.022,.010),(-.043,.029,.009),(-.061,.038,.008)):
+for y, z, width in ((-.013,.031,.010),(-.033,.037,.009),(-.052,.044,.008)):
     firing_digits.append([
-        (-.035,y,z+.017,width,.009),(-.041,y-.004,z+.003,width,.009),
-        (-.032,y-.003,z-.006,width,.008),(-.017,y,z-.006,width*.8,.006),
-        (-.009,y+.004,z-.003,.004,.004),
+        (-.045,y,z+.026,width,.010),(-.049,y-.003,z+.014,width,.009),
+        (-.039,y-.004,z+.004,width,.008),(-.022,y,z-.004,width*.8,.006),
+        (-.013,y+.004,z-.002,.004,.004),
     ])
 firing_digits.extend([
-    [(-.031,-.006,.032,.010,.009),(-.036,.006,.020,.009,.008),
-     (-.034,.013,.003,.008,.007),(-.028,.015,-.013,.007,.006),
-     (-.024,.015,-.019,.004,.004)],
-    [(-.012,.021,.068,.013,.010),(.001,.023,.062,.012,.009),
-     (.011,.015,.051,.010,.008),(.016,.007,.042,.007,.006),
-     (.014,.001,.038,.004,.004)],
+    [(-.034,.020,.058,.011,.009),(-.036,.025,.046,.010,.008),
+     (-.029,.027,.031,.008,.007),(-.022,.027,.020,.007,.006),
+     (-.018,.026,.016,.004,.004)],
+    [(-.013,.016,.081,.013,.010),(.000,.023,.073,.010,.008),
+     (.009,.017,.065,.008,.007),(.011,.011,.058,.005,.005)],
 ])
 right_hand = hand('Firing hand', [
-    (-.008,.033,.069,.020,.016),(-.020,.019,.060,.024,.017),
-    (-.030,-.004,.051,.028,.017),(-.032,-.031,.048,.028,.017),
-    (-.030,-.052,.049,.022,.014),(-.026,-.063,.050,.010,.009),
+    (*right_wrist,.019,.015),(-.011,.026,.071,.021,.016),
+    (-.019,.020,.073,.025,.018),(-.028,.017,.071,.029,.021),
+    (-.034,.012,.066,.035,.023),(-.042,.006,.055,.030,.021),
+    (-.044,-.011,.046,.024,.017),(-.041,-.025,.043,.013,.012),
 ], firing_digits)
-# Preserve the cuff join and turn the visible back of the hand slightly
-# toward the review camera as it approaches the grip.
-for vertex in right_hand.data.vertices:
-    weight = min(1, max(0, (.033 - vertex.co.z) / .050))
-    vertex.co += point((-.026, .029, .024)) * weight
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
@@ -171,13 +162,12 @@ root.head = (0,0,0)
 root.tail = (0,0,.1)
 for name, shoulder, wrist in (
     ('Support', (-.35,-.22,.20), left_wrist),
-    ('Firing', (.23,-.34,.30), right_wrist),
+    ('Firing', (.198,-.375,.247), right_wrist),
 ):
     forearm = rig_data.edit_bones.new(name + 'Forearm')
-    offset = rear_grip_offset if name == 'Firing' else Vector((0, 0, 0))
-    forearm.head, forearm.tail, forearm.parent = point(shoulder) + offset, point(wrist) + offset, root
+    forearm.head, forearm.tail, forearm.parent = point(shoulder), point(wrist), root
     palm = rig_data.edit_bones.new(name + 'Hand')
-    palm.head = point(wrist) + offset
+    palm.head = point(wrist)
     palm.tail = palm.head + Vector((0,.065,0))
     palm.parent = forearm
 bpy.ops.object.mode_set(mode='OBJECT')
