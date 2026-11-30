@@ -57,6 +57,10 @@ The rear hand is the remaining pose defect before finger refinement. From the fi
 
 The owner accepted the rear hand’s shape in preview `f321c0f`. The marked frame `image(20261130-123337).png` shows the two remaining pose changes: turn the hand around the handle behind the magazine so it reads as wrapping the handle, and give the front sleeve a squared, continuous cuff hem. Preserve the front hand, camera and socket. Review contact and clipping before finger detailing, then return the accepted pose to North Heights.
 
+### Owner review — grip and cuff shape accepted
+
+The owner accepted preview `e633ac4` with one clothing correction before finger detailing. The support cuff should overlap the heel of the palm to hide the isolated skin edge marked in `image(20261130-125212).png`. Preserve the accepted grasp and review the cuff with the same first-person framing. Then refine the visible fingers before North Heights integration.
+
 ## Archived visual log for tests 01 and 02
 
 ### FPV-HANDS-001 — Visual acceptance log
