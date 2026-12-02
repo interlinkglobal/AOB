@@ -31,12 +31,12 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(runtime).toContain("actor.updateControlled(last,(firstPersonCameraActive||reeseAiming)?yaw:headingYaw");
   expect(runtime).toContain("actor?.setAimDirection(yaw,pitch)");
  });
- it("keeps the existing Reese skeleton and single bone-mounted weapon",()=>{
+ it("keeps the Reese skeleton and hides the original pistol when its viewmodel is mounted",()=>{
   const player=read("src/game/character/reese-player-001.ts");
   const weapons=read("src/game/weapons/gun-runtime-001.ts");
   expect(player).toContain("firstPersonHiddenMeshes");
   expect(player).toContain("weaponMount.attachToBone(rightHand,referenceMesh)");
-  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving)');
+  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&p19Mounted))');
   expect(player).toContain("solveReeseWeaponGripOffset001");
   expect(player).not.toContain("MeshBuilder.CreateCapsule");
   expect(player).toContain("root.parent=firstPersonMount");

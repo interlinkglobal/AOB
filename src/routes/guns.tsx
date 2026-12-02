@@ -11,16 +11,16 @@ import type {GunInspectionScene001} from "@/game/weapons/gun-inspection-scene-00
 
 export const Route=createFileRoute("/guns")({
  head:()=>pageHead("Guns | LMS","Inspect the extracted LMS weapon models."),
- validateSearch:(search:Record<string,unknown>):{review?:"reese-m4a1"|"reese-mpx9"}=>{
+ validateSearch:(search:Record<string,unknown>):{review?:"reese-m4a1"|"reese-mpx9"|"reese-p19"}=>{
   const review=search["review"];
-  return review==="reese-m4a1"||review==="reese-mpx9" ? {review} : {};
+  return review==="reese-m4a1"||review==="reese-mpx9"||review==="reese-p19" ? {review} : {};
  },
  component:GunsPage
 });
 function GunsPage(){
  const {review}=Route.useSearch();
  if(!review)return <GunGalleryPage/>;
- return <ReeseReadyReview key={review} weapon={review==="reese-mpx9" ? "mpx9" : "m4a1"}/>;
+ return <ReeseReadyReview key={review} weapon={review==="reese-p19" ? "p19" : review==="reese-mpx9" ? "mpx9" : "m4a1"}/>;
 }
 type Perspective="side"|"front"|"top";
 function GunGalleryPage(){
