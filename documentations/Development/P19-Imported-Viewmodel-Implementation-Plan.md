@@ -1,6 +1,6 @@
 # P-19 imported viewmodel implementation plan
 
-Status — Isolated skin-tone implementation approved. Gameplay integration remains a separate pass.
+Status — Isolated skin-tone implementation approved. Gameplay integration approved for separate-branch preview.
 
 ## Scope and baseline
 
@@ -25,3 +25,9 @@ The isolated P-19 review loads `public/GLBs/Characters/beretta_pistol_fps_animat
 Open `/guns?review=reese-p19` on the review deployment. Use **Hand skin tone** to switch among Reese · Fair (default), Reese · Light, Light medium, Medium, Source, and Deep while the animation runs. Source uses the original base-color factor for comparison. The selection is scoped to the review and is reset on page reload.
 
 The current presets live in `src/game/character/p19-skin-tones.ts`. The loader accepts a tone and applies its linear RGB multiplier to a scene-local copy of the `Object_51` mesh's `TEXTURA` material. To add an appearance, provide its ID, display label, and RGB multiplier. When integrating playable character skins, pass the active appearance through that same binding. The review presets are visual samples and do not define playable skins or magazine behavior.
+
+## North Heights preview
+
+Equip the P-19 using the weapon cycle and enter first person. The viewmodel uses Reese · Fair. An accepted P-19 shot consumes one round. The 31st shot finishes its fire segment, then the reload segment starts automatically. Firing is blocked during both segments. A completed reload restores all 31 rounds in the North Heights trial, which has no reserve-ammo model. The magazine lives on the player actor, so changing camera or switching weapons does not create a new magazine.
+
+The source `Scene` animation has no named subclips. The gameplay viewmodel holds the ready sample at 7.50 s, plays the 7.50–7.80 s fire cycle per accepted shot, and plays the 8.40–10.20 s reload range once per empty magazine. These ranges come from the authored slide and magazine motion and are independent of the gameplay shot count. The isolated source review remains available for the full animation.

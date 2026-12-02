@@ -13,6 +13,8 @@ import {
 import { Space } from "@babylonjs/core/Maths/math.axis";
 import {createReeseMuzzleSpark010} from "./reese-muzzle-spark-010";
 import {advanceReeseAutomaticFireCadence001} from "./reese-automatic-fire-012";
+import {loadP19FirstPersonViewmodel,P19_SHOT_SECONDS,P19_RELOAD_SECONDS} from "./p19-first-person-viewmodel";
+import {P19Magazine} from "../weapons/p19-magazine";
 import {loadReeseFirstPersonViewmodel,type ReeseReadyWeapon} from "./reese-first-person-viewmodel";
 import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
@@ -253,6 +255,10 @@ export function createReesePlayer001(scene:Scene,
  const authoredViewmodels:Partial<Record<ReeseReadyWeapon,Awaited<ReturnType<typeof loadReeseFirstPersonViewmodel>>>>={};
  const authoredLoadsStarted=new Set<ReeseReadyWeapon>();
  let activeAuthoredWeapon:ReeseReadyWeapon|null=null;
+ const p19Magazine=new P19Magazine(P19_SHOT_SECONDS,P19_RELOAD_SECONDS);
+ let p19Viewmodel:Awaited<ReturnType<typeof loadP19FirstPersonViewmodel>>|null=null;
+ let p19LoadStarted=false;
+ let p19Mounted=false;
  let supportHandBone:Bone|null=null;
  let supportHandReferenceMesh:AbstractMesh|null=null;
  let supportGripDiagnosticSeconds=0;
@@ -296,6 +302,7 @@ export function createReesePlayer001(scene:Scene,
    for(const root of Object.values(weaponRoots))
     if(root&&weaponMount&&root.parent!==weaponMount)root.parent=weaponMount;
    hideAuthoredViewmodel();
+   hideP19Viewmodel();
    firstPersonMount?.dispose(false);firstPersonMount=null;
   }
   // The eye camera sits inside the animated world rig. Exclude its geometry
@@ -312,10 +319,11 @@ export function createReesePlayer001(scene:Scene,
   applyWeaponVisibility();
  }
  function applyWeaponVisibility(){
+  syncP19Viewmodel();
   syncAuthoredViewmodel();
   // Keep one weapon instance as it moves between presentation mounts.
   for(const [id,root] of Object.entries(weaponRoots))
-   root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving);
+   root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&p19Mounted));
  }
  const groups:Record<"idle"|"walk"|"run"|"jumpStart"|"jump"|"fall"|"land"|"punch"|"pistolAim"|"pistolFire"|"rifleIdle"|"rifleAim"|"rifleFire"|"rifleWalk"|"rifleRun"|"rifleSprint"|"rifleCrouchAim"|"rifleCrouchWalk"|"rifleWalkAim"|"pistolWalkAim"|"pistolCrouchAim"|"pistolCrouchWalk"|"rifleCrouchFire"|"rifleCrouchWalkFire"|"pistolCrouchFire"|"pistolCrouchWalkFire"|"rifleReadyAim"|"pistolReadyAim"|"rifleFirstPersonReady"|"rifleFirstPersonWalkReady"|"rifleCrouchAimMinimal"|"rifleCrouchWalkMinimal"|"rifleCrouchFireMinimal"|"rifleCrouchWalkFireMinimal"|"pistolCrouchAimMinimal"|"pistolCrouchWalkMinimal"|"pistolCrouchFireMinimal"|"pistolCrouchWalkFireMinimal"|"rifleFireOverlay"|"pistolFireOverlay",AnimationGroup|null>={
   idle:null,walk:null,run:null,jumpStart:null,jump:null,fall:null,land:null,punch:null,
@@ -711,12 +719,15 @@ export function createReesePlayer001(scene:Scene,
   if(attack==="punch"&&(combatRemaining>0||now-lastAttackAt<550))return null;
   if(attack==="shoot"&&!automatic&&now-lastAttackAt<12)return null;
   if(attack==="shoot"){
+   const pistol=selectedWeapon==="p19";
+   if(pistol&&!p19Magazine.canFire)return null;
    const muzzle=muzzleWorld();if(!muzzle)return null;
    const base=baseWeaponLocomotionGroup();if(base)play(base,true);
    if(!playFireOverlay(selectedWeapon??"m4a1")){
     const fallback=reeseIsLongGun001(selectedWeapon)?groups.rifleFire:groups.pistolFire;
     if(!fallback)return null;play(fallback,false);
    }
+   if(pistol)p19Magazine.fire();
    shotSerial++;muzzleEffect.emit(muzzle,anchor.rotation.y,selectedWeapon??"m4a1");
   }else{
    if(!groups.punch)return null;combatRemaining=.55;play(groups.punch,false);
@@ -753,6 +764,8 @@ export function createReesePlayer001(scene:Scene,
   }
  }
  function advance(dt:number){
+  p19Magazine.advance(dt);
+  if(p19Mounted)p19Viewmodel?.sample(p19Magazine.phase,p19Magazine.elapsed);
   if(!active)return;
   if(firstPersonActive&&firstPersonMount&&selectedWeapon){
    const root=weaponRoots[selectedWeapon];
@@ -867,7 +880,38 @@ export function createReesePlayer001(scene:Scene,
   activeAuthoredWeapon=id;
   return true;
  }
+ function hideP19Viewmodel(){
+  if(!p19Mounted)return;
+  p19Mounted=false;
+  p19Viewmodel?.hide();
+  weaponRoots.p19?.setEnabled(selectedWeapon==="p19"&&handItem==="gun"&&controlled&&!hiddenDriving);
+ }
+ function syncP19Viewmodel(){
+  const mount=firstPersonMount;
+  if(!firstPersonActive||!mount||selectedWeapon!=="p19"||handItem!=="gun"||!controlled||hiddenDriving){
+   hideP19Viewmodel();
+   return;
+  }
+  if(!p19Viewmodel){
+   if(!p19LoadStarted){
+    p19LoadStarted=true;
+    void loadP19FirstPersonViewmodel(scene).then(viewmodel=>{
+     if(closed){viewmodel.dispose();return;}
+     p19Viewmodel=viewmodel;
+     alignWeaponMountToCharacterForward();
+    }).catch(error=>console.warn("[P-19] Using existing pistol presentation",error));
+   }
+   return;
+  }
+  if(!p19Mounted){
+   p19Viewmodel.attach(mount);
+   p19Viewmodel.sample(p19Magazine.phase,p19Magazine.elapsed);
+   p19Mounted=true;
+   weaponRoots.p19?.setEnabled(false);
+  }
+ }
  function alignWeaponMountToCharacterForward(){
+  syncP19Viewmodel();
   if(syncAuthoredViewmodel())return;
   if(firstPersonActive&&firstPersonMount){
    const root=selectedWeapon?weaponRoots[selectedWeapon]:null;
@@ -1093,6 +1137,8 @@ export function createReesePlayer001(scene:Scene,
    composedGroups.length=0;
    hideAuthoredViewmodel();
    for(const viewmodel of Object.values(authoredViewmodels))viewmodel.dispose();
+   hideP19Viewmodel();
+   p19Viewmodel?.dispose();
    firstPersonMount?.dispose(false);firstPersonMount=null;
    weaponMount?.dispose(false,true);weaponMount=null;
    for(const id of Object.keys(weaponRoots) as ReeseWeaponId001[])delete weaponRoots[id];
