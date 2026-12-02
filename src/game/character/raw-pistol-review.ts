@@ -41,7 +41,9 @@ export async function mountRawPistolReview(canvas: HTMLCanvasElement, initialTon
     }
     const skin = source.clone("P-19 review skin");
     hands.material = skin;
-    const applyTone = (tone: P19SkinTone) => skin.albedoColor.set(...tone.tint);
+    const applyTone = ({ tint: [red, green, blue] }: P19SkinTone) => {
+      skin.albedoColor.set(red, green, blue);
+    };
     applyTone(initialTone);
     clip.stop();
     clip.start(true);
