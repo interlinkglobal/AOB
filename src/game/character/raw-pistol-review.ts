@@ -1,12 +1,14 @@
 import {
   Color3, Color4, DirectionalLight, Engine, FreeCamera, HemisphericLight,
-  Scene, Vector3, loadAssetContainerAsync,
+  PBRMaterial, Scene, Vector3, loadAssetContainerAsync,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 
+import { DEFAULT_P19_SKIN_TONE, type P19SkinTone } from "./p19-skin-tones";
+
 const ASSET = "/GLBs/Characters/beretta_pistol_fps_animation.glb";
 
-export async function mountRawPistolReview(canvas: HTMLCanvasElement) {
+export async function mountRawPistolReview(canvas: HTMLCanvasElement, initialTone: P19SkinTone = DEFAULT_P19_SKIN_TONE) {
   const engine = new Engine(canvas, true);
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
@@ -32,14 +34,26 @@ export async function mountRawPistolReview(canvas: HTMLCanvasElement) {
       throw new Error("The source asset is missing its embedded Scene animation.");
     }
     asset.addAllToScene();
+    const hands = asset.meshes.find(mesh => mesh.name === "Object_51");
+    const source = hands?.material;
+    if (!hands || !(source instanceof PBRMaterial) || source.name !== "TEXTURA") {
+      throw new Error("The P-19 source asset is missing its expected hand material binding.");
+    }
+    const skin = source.clone("P-19 review skin");
+    hands.material = skin;
+    const applyTone = (tone: P19SkinTone) => skin.albedoColor.set(...tone.tint);
+    applyTone(initialTone);
     clip.stop();
     clip.start(true);
     const size = new ResizeObserver(() => engine.resize());
     size.observe(canvas);
     engine.runRenderLoop(() => scene.render());
-    return () => {
-      size.disconnect();
-      engine.dispose();
+    return {
+      applyTone,
+      dispose() {
+        size.disconnect();
+        engine.dispose();
+      },
     };
   } catch (error) {
     engine.dispose();
