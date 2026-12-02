@@ -22,6 +22,6 @@ The isolated P-19 review loads `public/GLBs/Characters/beretta_pistol_fps_animat
 
 ## Review selector and appearance binding
 
-Open `/guns?review=reese-p19` on the review deployment. Use **Hand skin tone** to switch among Reese (default), Light medium, Medium, Source, and Deep while the animation runs. Source uses the original base-color factor for comparison. The selection is scoped to the review and is reset on page reload.
+Open `/guns?review=reese-p19` on the review deployment. Use **Hand skin tone** to switch among Reese · Fair (default), Reese · Light, Light medium, Medium, Source, and Deep while the animation runs. Source uses the original base-color factor for comparison. The selection is scoped to the review and is reset on page reload.
 
 The current presets live in `src/game/character/p19-skin-tones.ts`. The loader accepts a tone and applies its linear RGB multiplier to a scene-local copy of the `Object_51` mesh's `TEXTURA` material. To add an appearance, provide its ID, display label, and RGB multiplier. When integrating playable character skins, pass the active appearance through that same binding. The review presets are visual samples and do not define playable skins or magazine behavior.
