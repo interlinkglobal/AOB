@@ -199,11 +199,17 @@ function NorthHeightsPreview(){
   useEffect(()=>{
     const session=startWorldOpt001BrowserSession({
       search:window.location.search,scenario:"north-heights-preview",
-      metrics:()=>({
-        "npc.population":100,"traffic.population":125,
-        "game.ready":controller.current?1:0,
-        "loading.elapsedMs":loader.current?.snapshot().elapsedMs??null
-      }),
+      metrics:()=>{
+        const population=controller.current?.getTrafficPopulation?.();
+        return {
+          "npc.population":population?.ambientPedestrians??0,
+          "traffic.population":population?.ambientVehicles??0,
+          "npc.missionPopulation":population?.missionPedestrians??0,
+          "traffic.retainedPopulation":population?.retainedVehicles??0,
+          "game.ready":controller.current?1:0,
+          "loading.elapsedMs":loader.current?.snapshot().elapsedMs??null
+        };
+      },
       onSnapshot:setPerfSnapshot
     });
     perfSession.current=session;
