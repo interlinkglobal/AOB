@@ -60,9 +60,21 @@ describe("GEN-VEH-009 owner-approved sedan-only traffic",()=>{
      }finally{render.dispose();}
    }finally{scene.dispose();engine.dispose();}
  });
+ it("renders only the two retained sedans when ambient vehicles are paused",()=>{
+   const engine=new NullEngine(),scene=new Scene(engine);
+   const sim=new NH012TrafficSimulator(2,120125);
+   const render=createNorthHeightsSedanTraffic009(scene,sim.graph,sim.population);
+   try{
+     expect(render.update(sim.snapshot(),new Set())).toMatchObject({
+       vehicles3D:2,defaultFleet:2,sourceGLBs:0,dots:0,
+     });
+   }finally{
+     render.dispose();scene.dispose();engine.dispose();
+   }
+ });
  it("connects the preview to sedan-only renderer, not the rejected multi-family renderer",()=>{
    const city=readFileSync("src/game/experiments/north-heights-city-8.ts","utf8");
-   expect(city).toContain("createNorthHeightsSedanTraffic009(scene,traffic.graph)");
+   expect(city).toContain("createNorthHeightsSedanTraffic009(scene,traffic.graph,traffic.population)");
    expect(city).not.toContain("createNorthHeightsTraffic3D016(scene,traffic.graph)");
    expect(city).toContain("new NH012TrafficSimulator(62,120125)");
    expect(city).not.toContain("createNorthHeightsAuthenticFleet016(");

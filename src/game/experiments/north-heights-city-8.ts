@@ -1234,7 +1234,7 @@ export async function createNorthHeightsCity8(
       calibratedBody:{length:solidLength,width:solidWidth,hullVertices:measuredSedanHull.length},
       simulationOwner:"NH012",visualOwner:"GEN-VEH-009",
     });
-    traffic3D=createNorthHeightsSedanTraffic009(scene,traffic.graph);
+    traffic3D=createNorthHeightsSedanTraffic009(scene,traffic.graph,traffic.population);
     // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
     const front=sourceWheelFit007("sedan","frontLeft");
     const rear=sourceWheelFit007("sedan","rearLeft");
