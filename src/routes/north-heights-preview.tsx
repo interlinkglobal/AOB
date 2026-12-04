@@ -361,7 +361,8 @@ function NorthHeightsPreview(){
         <div className="font-semibold">WORLD-OPT-001 · DEVELOPMENT</div>
         <div>Frames: {perfSnapshot.samples.count} · p50: {perfSnapshot.samples.medianMs?.toFixed(1)??"—"} ms</div>
         <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
-        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · NPC: 100 · Sedan: 125</div>
+        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Ambient NPCs: {perfSnapshot.metrics["npc.population"]??0}
+          {" · Ambient cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
         <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
           onClick={()=>{
             const data=perfSession.current?.exportJson();if(!data)return;
