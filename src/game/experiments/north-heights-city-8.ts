@@ -696,8 +696,8 @@ export async function createNorthHeightsCity8(
       locationTick=0;updateLocation();
       onElevatorChange?.(liftFrame?.state??null);
        onBuildingLiftChange?.(genericLiftFrame?.state??null);
-      const nearFinch=Boolean(dianeLevel)&&finchSuite?.isNearFinch(!ridingSedanId&&mode==="walk"&&walk
-        ?walk.physics.playerPosition():null)??false;
+      const nearFinch=Boolean(dianeLevel)&&(finchSuite?.isNearFinch(!ridingSedanId&&mode==="walk"&&walk
+        ?walk.physics.playerPosition():null)??false);
       if(nearFinch!==lastFinchNear){
         lastFinchNear=nearFinch;onFinchProximityChange?.(nearFinch);
       }
@@ -1311,7 +1311,7 @@ export async function createNorthHeightsCity8(
         .then(renderer=>{
           if(closed){renderer.dispose();return;}
           lampHandle=renderer;
-          solidField.activateLampPoles();
+          solidField?.activateLampPoles();
           renderer.setTime(lampTime);
           renderer.update(camera.position,1);
           console.info("[NH-LAMP-012] Owner GLB streetlight grid active",{
