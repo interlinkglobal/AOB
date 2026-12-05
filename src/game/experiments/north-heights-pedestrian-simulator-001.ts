@@ -43,7 +43,7 @@ function connectedComponents(graph:PedGraph001){
 export class NorthHeightsPedestrianSimulator001{
  readonly graph:PedGraph001;
  readonly agents:PedAgent001[]=[];
- get population(){return this.agents.length;}
+ readonly population=PED001_POPULATION;
  readonly connectedComponents:number;
  readonly unreachableBuildings:readonly string[];
  tick=0;
@@ -94,8 +94,7 @@ export class NorthHeightsPedestrianSimulator001{
    this.playerOccupancy=player;this.groundAt=ground;
    this.peopleAvoidanceEnabled=true;
  }
- constructor(buildings:readonly BuildingSpec[],trees:readonly TreeLocation[]=[],
-  allowedAgentIds?:ReadonlySet<string>){
+ constructor(buildings:readonly BuildingSpec[],trees:readonly TreeLocation[]=[]){
    this.graph=buildPedestrianGraph001(buildings,trees);
    const {component,count}=connectedComponents(this.graph);
    this.connectedComponents=count;
@@ -113,12 +112,10 @@ export class NorthHeightsPedestrianSimulator001{
    if(this.eligibleBuildings.length<2)
      throw new Error("PED-001 requires >=2 mutually reachable building entrances");
    for(let i=0;i<PED001_POPULATION;i++){
-     const id="PED-"+String(i+1).padStart(3,"0");
-     if(allowedAgentIds&&!allowedAgentIds.has(id))continue;
      const origin=this.eligibleBuildings[i%this.eligibleBuildings.length]!;
      const node=this.graph.nodes.get(this.graph.entrances.get(origin)!)!;
      const agent:PedAgent001={
-       id,
+       id:"PED-"+String(i+1).padStart(3,"0"),
        appearanceId:i+1,origin,destination:origin,
        route:[],segment:0,progress:0,x:node.x,z:node.z,
        speed:1.05+((i*71%101)/101)*.65,

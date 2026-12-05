@@ -48,9 +48,7 @@ export interface NH009SedanTraffic{
  };
  dispose():void;
 }
-export function createNorthHeightsSedanTraffic009(
- scene:Scene,graph:TrafficGraph012,fleetSize=NH009_SEDAN_COUNT,
-):NH009SedanTraffic{
+export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph012):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
    !source?.body?.['glass']||!source?.body?.['paint']||
@@ -71,7 +69,7 @@ export function createNorthHeightsSedanTraffic009(
      mat.emissiveColor=mat.diffuseColor.scale(.43);
    mesh.material=mat;mesh.receiveShadows=false;mesh.isPickable=false;
    // OPT-02: Babylon frustum culls each live thin-instance bucket after bounds refresh.
-   const matrix=new Float32Array(fleetSize*16);
+   const matrix=new Float32Array(NH009_SEDAN_COUNT*16);
    mesh.thinInstanceSetBuffer("matrix",matrix,16,false);
    mesh.thinInstanceCount=0;mesh.setEnabled(false);
    const result={mesh,matrix,count:0};buckets.set(key,result);
@@ -102,7 +100,7 @@ export function createNorthHeightsSedanTraffic009(
  if(wheelbase<1.9||wheelbase>3.9||track<1.15||track>2.4)
    throw Error("GEN-VEH-009 invalid accepted sedan wheelbase or track");
  function write(entry:Bucket009,world:Matrix){
-   if(entry.count>=fleetSize)throw Error("GEN-VEH-009 thin instance overflow");
+   if(entry.count>=NH009_SEDAN_COUNT)throw Error("GEN-VEH-009 thin instance overflow");
    world.copyToArray(entry.matrix,entry.count*16);entry.count++;
  }
  const positions=new Map<string,{x:number;z:number;spin:number;tick:number}>();
@@ -157,7 +155,7 @@ export function createNorthHeightsSedanTraffic009(
       ?Math.hypot(activityCentre.x-lastActivityCentre.x,activityCentre.z-lastActivityCentre.z):Infinity;
     if(snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
-    sedanFleetAudit009(snapshot,fleetSize);
+    sedanFleetAudit009(snapshot);
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;

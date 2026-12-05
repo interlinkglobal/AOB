@@ -1,3 +1,4 @@
+import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
 import {X,Hand,Crosshair,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
@@ -39,6 +40,7 @@ export const Route=createFileRoute("/north-heights-preview")({
   component:NorthHeightsPreview,
 });
 function NorthHeightsPreview(){
+  const missionAvailable=northHeightsTrafficFeatures().dianeMission;
   const canvas=useRef<HTMLCanvasElement>(null),controller=useRef<NorthHeightsInspection|null>(null);
   const radio=useRef<RadioController|null>(null);
   if(!radio.current)radio.current=new RadioController();
@@ -202,10 +204,8 @@ function NorthHeightsPreview(){
       metrics:()=>{
         const population=controller.current?.getTrafficPopulation?.();
         return {
-          "npc.population":population?.ambientPedestrians??0,
-          "traffic.population":population?.ambientVehicles??0,
-          "npc.missionPopulation":population?.missionPedestrians??0,
-          "traffic.retainedPopulation":population?.retainedVehicles??0,
+          "npc.population":population?.pedestrians??0,
+          "traffic.population":population?.vehicles??0,
           "game.ready":controller.current?1:0,
           "loading.elapsedMs":loader.current?.snapshot().elapsedMs??null
         };
@@ -345,7 +345,7 @@ function NorthHeightsPreview(){
   const snapshot:GameSnapshot={
     lifecycle:ready?(paused?"paused":"running"):"bootstrapping",
     context:vehicle?"driving":"walking",location,
-    objective:dianeMission.objective,
+    objective:missionAvailable?dianeMission.objective:"Explore North Heights",
     health:100,reputation:0,heat:0,speed:vehicleSpeed,vehicle,
     meridianTime:clock,meridianMinuteOfDay:Math.floor(meridianMinute),
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
@@ -361,8 +361,8 @@ function NorthHeightsPreview(){
         <div className="font-semibold">WORLD-OPT-001 · DEVELOPMENT</div>
         <div>Frames: {perfSnapshot.samples.count} · p50: {perfSnapshot.samples.medianMs?.toFixed(1)??"—"} ms</div>
         <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
-        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Ambient NPCs: {perfSnapshot.metrics["npc.population"]??0}
-          {" · Ambient cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
+        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
+          {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
         <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
           onClick={()=>{
             const data=perfSession.current?.exportJson();if(!data)return;
@@ -382,7 +382,7 @@ function NorthHeightsPreview(){
         onClick={()=>setAimGuideActive(!aiming)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
-        mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
+        mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
         metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="poi-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
@@ -556,7 +556,7 @@ function NorthHeightsPreview(){
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={sedanPassenger}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
-      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={dianeMission.poi} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
+      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
         vehicleOccupied={sedanPassenger}
         onFinchHQSelect={()=>{

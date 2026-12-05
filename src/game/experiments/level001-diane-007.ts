@@ -1,5 +1,5 @@
 /** LVL-001 Diane: vehicle surveillance, roadside meeting, reboarding and report.
- * Owns four pedestrian identities and one reserved sedan.
+ * Owns four existing pedestrian identities and one of 62 accepted traffic cars.
  * All vehicle movement uses NH012 road traffic; no standalone car motion or GLB.
  */
 import type {PedGraph001} from "./north-heights-pedestrian-graph-001";
@@ -104,8 +104,7 @@ export class DianeLevel001{
  private readonly onChange:(view:DianeMissionView001)=>void;
  private readonly carSideDistance=2.6;
  constructor(sim:NorthHeightsPedestrianSimulator001,traffic:NH012TrafficSimulator,
-  carId:string,progress:DianeProgress001,onChange:(view:DianeMissionView001)=>void,
-  private readonly ambientPedestrians=true){
+  carId:string,progress:DianeProgress001,onChange:(view:DianeMissionView001)=>void){
   this.sim=sim;this.traffic=traffic;this.phase=progress.phase;this.onChange=onChange;
   const target=sim.agents.find(a=>a.id===DIANE_AGENT_ID_001);
   const car=traffic.agents.find(a=>a.id===carId);
@@ -136,15 +135,13 @@ export class DianeLevel001{
   this.placeOfficers();
   if(this.phase==="observe")this.placeExit();
   else if(this.phase==="follow"||this.phase==="return")setPose(target,doorSide(car,1.5),car.heading,"inside");
-  else setPose(target,this.start,car.heading,
-   !this.ambientPedestrians&&this.phase==="unassigned"?"inside":"wait");
+  else setPose(target,this.start,car.heading);
   if(this.phase==="complete")this.releaseAmbient();
   this.emit();
  }
  private placeOfficers(){
   const locs=[{x:-2.8,z:0},{x:2.8,z:0},{x:0,z:2.8}];
-  const state=this.ambientPedestrians||this.phase==="observe"?"wait":"inside";
-  this.officers.forEach((a,i)=>setPose(a,{x:this.meeting.x+locs[i]!.x,z:this.meeting.z+locs[i]!.z},Math.PI,state));
+  this.officers.forEach((a,i)=>setPose(a,{x:this.meeting.x+locs[i]!.x,z:this.meeting.z+locs[i]!.z},Math.PI));
  }
  private placeExit(){setPose(this.target,doorSide(this.car,this.carSideDistance),this.car.heading);this.atMeeting=true;}
  private releaseAmbient(){
@@ -154,8 +151,7 @@ export class DianeLevel001{
    if(node){a.x=node.x;a.z=node.z;}
    a.state="inside";a.insideSeconds=2;a.stateAge=0;a.route=[];a.segment=0;a.progress=0;
   }
-  if(this.ambientPedestrians)
-   this.sim.releaseAgents001([this.target.id,...this.officers.map(a=>a.id)]);
+  this.sim.releaseAgents001([this.target.id,...this.officers.map(a=>a.id)]);
  }
  get stage(){return this.phase;}
  get carId(){return this.car.id;}
@@ -171,15 +167,10 @@ export class DianeLevel001{
   if(phases.indexOf(next)<=phases.indexOf(this.phase))return;
   this.phase=next;
   saveDianeProgress001({phase:next,ssn:DIANE_FICTIONAL_SSN_001});
-  if(!this.ambientPedestrians&&(next==="observe"||next==="return"))this.placeOfficers();
   if(next==="complete")this.releaseAmbient();
   this.emit();
  }
- assign(){
-  if(this.phase!=="unassigned")return false;
-  if(!this.ambientPedestrians)setPose(this.target,this.start,this.car.heading);
-  this.change("find");return true;
- }
+ assign(){if(this.phase!=="unassigned")return false;this.change("find");return true;}
  report(){
   if(this.phase==="return"){this.change("complete");return true;}
   if(this.phase!=="failed")return false;
