@@ -9,6 +9,31 @@ export function clampNorthHeightsActorXZ(x:number,z:number){
   return {x:clamp(x,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
     z:clamp(z,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT)};
 }
+/**
+ * Bucket immutable blockers by the camera's maximum horizontal reach.
+ * Every box accepted by the resolver's broad phase is in the player's bucket.
+ */
+export function indexNorthHeightsCameraBlockers(blockers:readonly CameraBox[]){
+  const cellSize=24;
+  const maxReach=normalizeThirdPersonCameraDistance(Number.MAX_VALUE)+1;
+  const buckets=new Map<string,CameraBox[]>();
+  const empty:readonly CameraBox[]=[];
+  const cell=(v:number)=>Math.floor(v/cellSize);
+  for(const box of blockers){
+    const reachX=box.halfX+maxReach,reachZ=box.halfZ+maxReach;
+    for(let x=cell(box.x-reachX);x<=cell(box.x+reachX);x++){
+      for(let z=cell(box.z-reachZ);z<=cell(box.z+reachZ);z++){
+        const key=x+":"+z;
+        const bucket=buckets.get(key);
+        if(bucket)bucket.push(box);
+        else buckets.set(key,[box]);
+      }
+    }
+  }
+  return (actor:Pick<CameraPoint,"x"|"z">):readonly CameraBox[]=>
+    buckets.get(cell(actor.x)+":"+cell(actor.z))??empty;
+}
+
 export function resolveNorthHeightsThirdPersonCamera(
   actor:CameraPoint,yaw:number,pitch:number,distanceMeters:number,
   terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],
