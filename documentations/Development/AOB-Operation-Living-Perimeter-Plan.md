@@ -25,7 +25,7 @@ The initial actor-free streaming build is considerably smoother in owner testing
 | Vehicle physics | All 62 hulls registered at startup and updated from simulator poses | Register/update hulls only for eligible active cars; remove on retirement |
 | Pedestrian simulation | PED001: 60 logical agents, district-wide 20 Hz updates | Activate only local walking/crossing/guard routes; inactive records must not execute ordinary simulation |
 | Pedestrian rendering | Mobile enter/exit 105/170 m; desktop 135/205 m; lazy GLB pool | Gate rig availability and animation by the same city activity coverage; retain bounded pooling |
-| Mission flags | Pedestrians imply Finch; both flags imply Diane | Untangle ambient restoration from named mission lifecycles; regression-test dependencies before any mission is re-enabled |
+| Story flags | Pedestrians imply Finch; both flags imply Diane | Decouple ambient switches from story activation; keep Finch and Diane story systems disabled |
 
 Building residency is already player/occupied-vehicle centred, with a 64 m active radius, 96 m preparation radius and 128 m retention radius over 64 m owner cells. These are existing city parameters, not independent new actor radii. Actual residency differs from requested residency because optional preparation is budgeted. Do not infer a playable road merely from the presence of globally rendered road geometry or a distant pinned building.
 
@@ -38,7 +38,7 @@ Building residency is already player/occupied-vehicle centred, with a 64 m activ
 5. Spawn and retirement must be safe: no overlap, visible teleport, disappearing car beside the player, disappearing boardable vehicle, phantom collision, orphan reservations or actors stranded at an unready boundary.
 6. Preserve accepted vehicle geometry, traffic rules, lane network, pedestrian appearance, walking paths, collision response and player interaction. No speculative model replacement.
 7. Logical identity or bounded state may exist outside the perimeter; that is not a live actor and may not incur continuous full-rate simulation. No requirement to maintain a district-wide running population.
-8. The occupied car is a hard safety exception to retirement: it remains physical and controllable, and its location becomes the activity anchor. It does not authorize remote actors. Named mission targets may retain logical identity but cannot silently expand the city perimeter.
+8. The occupied car is a hard safety exception to retirement: it remains physical and controllable, and its location becomes the activity anchor. It does not authorize remote actors. No storyline actor may bypass the city perimeter; storyline activation is out of scope.
 
 ## 4. One authoritative activity boundary
 
@@ -78,7 +78,7 @@ Reuse existing pedestrian graph, sidewalk/doorway connections, crossings, GLB ap
 - Run only active walking/waiting/crossing agents at the existing fixed cadence; avoid global per-tick avoidance, route planning and vehicle contact.
 - Limit rig creation, animation and appearance loading/eviction to eligible agents and bounded preparation. No skeleton, collider or active footsteps/voice outside ready playable space. Reuse rigs and appearance cache within explicit caps.
 - Retire through safe boundary transitions or appropriate occlusion; preserve logical record where required, and clear capsule, animation, assignments and interactions. Never remove a person while they are crossing in front of a local moving car without resolving the interaction.
-- Preserve crossing, vehicle yielding, honking and player proximity behaviour for the same local live set. Keep the Finch and Diane dependencies explicit rather than accepting global NPC simulation as a mission side effect.
+- Preserve crossing, vehicle yielding, honking and player proximity behaviour for the same local live set. Decouple ambient civilian restoration from Finch and Diane storyline flags; do not activate or implement either story system.
 
 The Caraspace soldiers and new combat/NPC behaviour are explicitly excluded. They may use this residency architecture later but are not part of civilian restoration.
 
@@ -87,9 +87,8 @@ The Caraspace soldiers and new combat/NPC behaviour are explicitly excluded. The
 1. **Boundary contract and tests.** Expose actual ready spatial coverage from the existing streaming controller, including empty/road-only cells and overlapping lot boundaries. Prove pure membership, movement ordering, camera independence, retention, reset and occupied-car safety before enabling actors.
 2. **Vehicle lifecycle.** Refactor NH012 admission/removal and local active-set simulation, collision/audio/render synchronization and junction cleanup. Enable vehicles alone in an isolated preview/test configuration. Validate walking, boarding, driving, collision and traffic continuity.
 3. **Pedestrian lifecycle.** Refactor PED001 local admission and simulation; bind renderer/capsules/appearance pool to readiness. Enable pedestrians separately and then together with vehicles; test avoidance, crossings and interactions.
-4. **Named systems.** Audit Finch and Diane coupling, preserve their existing semantics and keep them separately controllable until their locality/continuity tests pass. Document any deferred mission activation; do not claim they are restored unless verified.
-5. **Integration and diagnostics.** Keep actor-free mode reproducible for A/B comparison. Provide independent vehicle/pedestrian switches, add counters and record deterministic soak/transition evidence.
-6. **Verification, then preview.** Run focused tests, whole suite, typecheck and production-equivalent preview build. Deploy the dedicated branch to preview only after authorization and successful gates. Do not merge or promote production; do not declare performance acceptance on the owner's behalf.
+4. **Integration and diagnostics.** Keep actor-free mode reproducible for A/B comparison. Provide independent vehicle/pedestrian switches, add counters and record deterministic soak/transition evidence.
+5. **Verification, then preview.** Run focused tests, whole suite, typecheck and production-equivalent preview build. Deploy the dedicated branch to preview only after authorization and successful gates. Do not merge or promote production; do not declare performance acceptance on the owner's behalf.
 
 ## 8. Verification and acceptance gates
 
@@ -104,7 +103,7 @@ The Caraspace soldiers and new combat/NPC behaviour are explicitly excluded. The
 | Traffic rules | Local lane spacing, junction reservation, signal, braking/contact and impact cleanup remain valid |
 | Pedestrian rules | Local paths, grounding, avoidance, doorway/crossing behaviour and car interaction remain valid |
 | Boundary safety | No actor is admitted or advances into not-ready territory; no duplicate IDs, orphan colliders/sounds/rigs or visible boundary popping |
-| Named systems | Finch/Diane states tested if enabled; otherwise document explicitly what remains inactive |
+| Story isolation | Ambient traffic and pedestrians resume without enabling Finch/Diane storyline systems |
 | Performance | Same device/build/settings/route comparison against actor-free streaming baseline; measured frame-time p50/p95/p99, stalls, FPS, start time and memory as available, not claims inferred from counts |
 
 Diagnostics must report city coverage revision and ready cells, active/pending/dormant vehicle and pedestrian records, rendered instances, active hulls/capsules/rigs, local audio emitters, admissions/retirements and denial reasons, out-of-coverage violations (target zero), simulation/render/transition time, peak counts and repeated-visit resource stability. Record sample route, hardware, settings, build commit and measurement method. Do not conflate logical population with live simulation or rendered population.
@@ -115,5 +114,6 @@ Acceptance is not a single FPS target guessed in advance. Demonstrate that local
 
 - Do not change the city layout, accepted streaming dimensions, skyline appearance, character mechanics, vehicle art or unrelated gameplay to restore street life.
 - Do not enable a citywide simulation disguised as render culling.
+- Storyline work, including Finch and Diane, is deferred until all required physics are ready. Preserve existing code and non-story structural city/lift functionality; do not implement, reactivate or test story progression as a deliverable of this operation.
 - No production deployment, merge, combat/soldier implementation or new APK is authorized by this document.
 - This record confirms the direction discussed on 9 December 2026. It is a plan only; implementation, state changes and preview deployment await a separate owner instruction.
