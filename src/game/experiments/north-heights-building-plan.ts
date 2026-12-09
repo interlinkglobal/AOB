@@ -141,6 +141,7 @@ export function indexNorthHeightsBuildingCells(
     }
   }
   return {
+    cellSize,
     cells: cells as ReadonlyMap<string, Readonly<{owned: readonly NorthHeightsLot[]; overlaps: readonly NorthHeightsLot[]}>>,
     ownerById: ownerById as ReadonlyMap<string, string>,
   };
