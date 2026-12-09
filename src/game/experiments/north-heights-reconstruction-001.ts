@@ -8,7 +8,7 @@
 import {
   Color3, DynamicTexture, FresnelParameters, Material, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexData,
 } from "@babylonjs/core";
-import type { BuildingArchetype, BuildingSpec } from "@/game/world-generation/schema";
+import type { BuildingSpec } from "@/game/world-generation/schema";
 import { MATERIAL_FAMILIES, type MaterialFamilyId } from "@/game/world-generation/representation-materials";
 import { createSurfaceTexture } from "@/game/world-generation/surface-textures";
 import { createNorthHeightsRoads003 } from "./north-heights-roads-003";
@@ -20,6 +20,16 @@ import {createNorthHeightsBlockSurfaces008} from "./north-heights-block-surfaces
 import {planNorthHeightsYardTrees014} from "./north-heights-yard-trees-014";
 import {NORTH_HEIGHTS_PARKING_LOTS_010,NORTH_HEIGHTS_RESERVED_PARKING_BLOCKS_010,
  NORTH_HEIGHTS_PORTAL_WIDTH_010,NORTH_HEIGHTS_PORTAL_HEIGHT_010} from "./north-heights-spatial-plan-010";
+
+import {
+  NORTH_HEIGHTS_EXTENT as EXTENT,
+  NORTH_HEIGHTS_STREETS as STREETS,
+  NORTH_HEIGHTS_BLOCK_MIDPOINTS as MIDPOINTS,
+  northHeightsGround, planNorthHeightsBuildings,
+  type NorthHeightsBuildingFamily as Family,
+  type NorthHeightsLot as Lot,
+} from "./north-heights-building-plan";
+export {northHeightsGround} from "./north-heights-building-plan";
 
 export interface NorthHeightsGenerated {
   readonly count: number;
@@ -34,17 +44,7 @@ export interface NorthHeightsGenerated {
   readonly dimensions: { width: number; height: number };
 }
 
-type Family = "glass" | "office" | "loft" | "residential" | "estate" | "civic";
-type Lot = { id: string; x: number; z: number; width: number; depth: number;
-  floors: number; floorHeight: number; family: Family; accent: number; block: string; };
 type BoxSpec = { x: number; y: number; z: number; w: number; h: number; d: number; rot?: number };
-const EXTENT = 320;
-const ROAD = 8;
-const WALK = 3.75;
-const CURB = 0.20;
-const STEP = 64;
-const STREETS = Array.from({length: 11}, (_, i) => -320 + i * 64);
-const MIDPOINTS = Array.from({length: 10}, (_, i) => -288 + i * 64);
 const palette: Record<string, string> = {
   "stone-a": "#858681", "stone-b": "#a5a597", "stone-c": "#4e595d",
   "office-a": "#697983", "office-b": "#40565f", "office-c": "#7d8e92",
@@ -62,77 +62,6 @@ const palette: Record<string, string> = {
   // Finch HQ tower glazing (all 53 floors), distinct from the rest of the district.
   "finch-office-clear": "#c7e3ed",
 };
-const random = (seed: number) => {
-  let value = seed >>> 0;
-  return () => {
-    value += 0x6D2B79F5;
-    let t = value;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-const snap = (n: number) => Math.round(n * 1000) / 1000;
-const low = (a: number, b: number, c: number) => Math.max(a, Math.min(b, c));
-export function northHeightsGround(x: number, z: number) {
-  // Lower urban terraces fall toward Meridian Central; northern ridge rises 44m.
-  const rise = Math.max(0, (z + 120) / 440);
-  return 3.5 + 44 * rise * rise + 0.018 * (x + EXTENT) +
-    1.1 * Math.sin(x / 84) + 0.9 * Math.cos(z / 91);
-}
-function familyAt(ix: number, iz: number, rand: number): Family {
-  const x = MIDPOINTS[ix]!, z = MIDPOINTS[iz]!;
-  const core = Math.abs(x - 12) / 210 + Math.abs(z + 95) / 270;
-  if (z > 145) return rand > 0.25 ? "estate" : "residential";
-  if (core < 0.80) return rand < 0.40 ? "glass" : rand < 0.74 ? "office" : "civic";
-  if (z < 78 && core < 1.45) return rand < 0.50 ? "loft" : rand < 0.83 ? "office" : "residential";
-  return rand < 0.30 ? "loft" : rand < 0.85 ? "residential" : "estate";
-}
-function floorsFor(family: Family, x: number, z: number, r: number) {
-  const landmark = Math.max(0, 1 - (Math.abs(x) + Math.abs(z + 95)) / 310);
-  if (family === "glass") return Math.round(15 + r * 19 + landmark * 15);
-  if (family === "office") return Math.round(10 + r * 13 + landmark * 7);
-  if (family === "civic") return Math.round(7 + r * 9);
-  if (family === "loft") return Math.round(4 + r * 7);
-  if (family === "residential") return Math.round(4 + r * 7);
-  return 2 + Math.floor(r * 3);
-}
-function planLots(rnd: () => number): Lot[] {
-  const planned: Lot[] = [];
-  for (let iz = 0; iz < MIDPOINTS.length; iz++) {
-    for (let ix = 0; ix < MIDPOINTS.length; ix++) {
-      const x = MIDPOINTS[ix]!, z = MIDPOINTS[iz]!;
-      const block = "NH-" + String(iz + 1).padStart(2,"0") + "-" + String(ix + 1).padStart(2,"0");
-      // Intentionally leave overlooks and parks: blocks are not a uniform wall.
-      if ((ix * 5 + iz * 7) % 17 === 0 || (iz === 7 && ix === 4)) continue;
-      const family = familyAt(ix, iz, rnd());
-      const two = family === "estate" || (family !== "glass" && rnd() < 0.45);
-      for (let n = 0; n < (two ? 2 : 1); n++) {
-        const row = n === 0 ? -1 : 1;
-        const footprint = family === "glass" ? 38 : family === "estate" ? 22 : 35;
-        const w = (two ? 20 : footprint) + rnd() * (two ? 4 : 6);
-        const d = (two ? 31 : footprint) + rnd() * 6;
-        const bx = x + (two ? row * 13.5 : 0) + (rnd() - 0.5) * 3.6;
-        const bz = z + (rnd() - 0.5) * 4.5;
-        const actualFamily = two && family === "office" && rnd() < 0.3 ? "loft" : family;
-        planned.push({
-          id: block + "-L" + (n + 1), block, x: snap(bx), z: snap(bz),
-          width: snap(w), depth: snap(d),
-          floors: floorsFor(actualFamily, bx, bz, rnd()),
-          floorHeight: actualFamily === "glass" || actualFamily === "office" ? 3.35 : 3.10,
-          family: actualFamily, accent: Math.floor(rnd() * 3),
-        });
-      }
-    }
-  }
-  // Distinct skyline anchors intentionally occupy three civic/core lots.
-  for (const lot of planned) {
-    if (lot.block === "NH-04-06") { lot.family = "glass"; lot.floors = 53; }
-    if (lot.block === "NH-05-05") { lot.family = "office"; lot.floors = 43; }
-    if (lot.block === "NH-03-08") { lot.family = "glass"; lot.floors = 39; }
-  }
-  return planned;
-}
 function paint(scene: Scene, name: string, hex: string) {
   const mat = new StandardMaterial("nh-rebuild:" + name, scene);
   mat.diffuseColor = Color3.FromHexString(hex);
@@ -515,23 +444,10 @@ export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean):Nor
     curb:city.mat("curb"),crossing:city.mat("crosswalk"),marking:city.mat("lane"),
   });
   console.info("[NH-REBUILD-003] South Ward road batch",roads);
-  const rnd=random(503021);
-  const lots=planLots(rnd);
-  const lotSpecs: BuildingSpec[]=[];
+  const {lots,lotSpecs}=planNorthHeightsBuildings();
   let tall=0;
   for (const lot of lots) {
     tall=Math.max(tall,buildBuilding(city,lot,mobile)+northHeightsGround(lot.x,lot.z));
-    const archetype: BuildingArchetype =
-      lot.family==="glass" ? "podium-tower" :
-      lot.family==="office" || lot.family==="civic" ? "office" :
-      lot.family==="loft" ? "mixed-use" : "residential";
-    lotSpecs.push({
-      id:lot.id, seed:lot.id, archetype, yawRadians:0,
-      position:{x:lot.x,y:northHeightsGround(lot.x,lot.z),z:lot.z},
-      overrides:{width:lot.width,depth:lot.depth,
-        floors:lot.floors,floorHeight:lot.floorHeight,
-        lodProfile:lot.family==="glass"?"skyline":"standard"},
-    });
   }
   // NH-010: reserved land was not built on by the deterministic seeded
   // generator; marking it occupied converts only this vacant lawn to pavement.

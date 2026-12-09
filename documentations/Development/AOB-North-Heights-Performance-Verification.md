@@ -36,3 +36,13 @@ Cloud browser smoke check: the production route and diagnostics panel opened, bu
 Build and test success is not evidence of faster gameplay. Keep the candidate off production until the gameplay comparisons and camera checks are recorded. Do not report FPS or loading gains from the synthetic candidate count.
 
 For player-centric world streaming, first separate deterministic building and road data from mesh creation. Existing roads and pavement are district-wide render batches used as sources for Rapier triangle meshes; do not remove them during the first building-cell experiment. Establish cell ownership and verify that every original world coordinate is preserved before placing any detailed meshes or colliders under cell control. Revisit road collision paging only after local replacements are verified at seams. Detached camera movement must never activate gameplay cells.
+
+## Candidate 2: Building spatial groundwork
+
+The existing seeded lot planner and terrain-height function now live in a module that can run without creating a Babylon scene. Existing geometry, map, and physics builders still receive the same ordered inputs. A direct comparison against the previous planner matched all 142 lot records and their building specifications.
+
+The building index uses the existing 64 m block grid as its default. It assigns each lot to exactly one owner by center and stores references from neighboring cells that touch its nominal footprint. It does not yet drive the renderer, Rapier residency, or proxy rendering. Before activating cells, account for facade projections, lift structures, and other geometry that extends beyond the authored lot footprint.
+
+```sh
+npx vitest run src/game/experiments/north-heights-building-plan.test.ts
+```
