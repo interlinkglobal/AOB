@@ -48,3 +48,10 @@ The building index uses the existing 64 m block grid as its default. It assigns 
 ```sh
 npx vitest run src/game/experiments/north-heights-building-plan.test.ts
 ```
+
+
+## Candidate 3: Overlap visual tree setup with Rapier startup
+
+Tree loading does not supply collision geometry. The independent loads now start together, but the game still waits for both before continuing with gameplay setup. A missing tree GLB remains nonfatal. Failure to start physics or leaving the district during startup discards both completed and late-arriving handles.
+
+The performance panel can now export the finalized startup ledger on the playable screen. The tests verify startup ordering and cleanup. This is not a measured improvement until paired WebGL runs show faster first-playable times.

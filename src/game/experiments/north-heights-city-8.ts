@@ -1,3 +1,4 @@
+import {loadNorthHeightsStartupDependencies} from "./north-heights-startup-dependencies";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -119,6 +120,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  startupSignal?: AbortSignal,
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   configureLocalGameDecoders();
@@ -1145,11 +1147,23 @@ export async function createNorthHeightsCity8(
       cameraBlockers.filter(box=>Math.abs(box.x-46.002)>1||Math.abs(box.z+94.18)>1),
     );
     if (closed) return controller;
-    status("North Heights roads joined · loading original owner-committed tree GLB");
-    let treeCount=0, treeInstances=0, treeError="";
-    try {
-      const realized=await placeNorthHeightsTrees004(scene,world.treeLocations,mobile);
-      if(closed){ realized.dispose(); return controller; }
+    status("Preparing North Heights trees and Rapier collision");
+    const dependencies=await loadNorthHeightsStartupDependencies(
+      ()=>placeNorthHeightsTrees004(scene,world.treeLocations,mobile),
+      ()=>createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn),
+      startupSignal,
+    );
+    if(!dependencies){controller.dispose();return controller;}
+    if(closed||startupSignal?.aborted){
+      dependencies.trees.resource?.dispose();
+      dependencies.walk.dispose();
+      controller.dispose();
+      return controller;
+    }
+    walk=dependencies.walk;
+    let treeCount=0,treeInstances=0;
+    const realized=dependencies.trees.resource;
+    if(realized){
       treeHandle=realized;
       treeCount=realized.trees;
       treeInstances=realized.meshInstances;
@@ -1157,13 +1171,7 @@ export async function createNorthHeightsCity8(
         trees:treeCount,meshesPerTree:realized.sourceMeshes,
         meshInstances:treeInstances,generatedCanopyMeshes:0,
       });
-    } catch(cause){
-      treeError=cause instanceof Error?cause.message:String(cause);
-      console.error("[NH-REBUILD-004] Tree GLB failed to load",cause);
-    }
-    status("Building Rapier terrain, pavement and "+world.count+" blocking building colliders");
-    walk=await createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn);
-    if(closed){walk.dispose();walk=null;return controller;}
+    }else console.error("[NH-REBUILD-004] Tree GLB failed to load",dependencies.trees.error);
     finchLobby=createFinchLobby004(scene,world.lotSpecs,northHeightsGround,walk.physics);
     finchSuite=createFinchSuite005(scene,world.lotSpecs,northHeightsGround,walk.physics);
     buildingLifts=createNorthHeightsBuildingLifts019(
@@ -1304,7 +1312,7 @@ export async function createNorthHeightsCity8(
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
       (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
-      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / 62 accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
+      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / 62 accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(realized?"":" · Trees unavailable")+
       " · "+Math.round(performance.now()-started)+" ms");
     // Loading completes only after the initialized world actually draws.
     scene.onAfterRenderObservable.addOnce(()=>{

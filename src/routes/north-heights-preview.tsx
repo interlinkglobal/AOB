@@ -250,6 +250,7 @@ function NorthHeightsPreview(){
   },[ready]);
   useEffect(()=>{
     let closed=false;
+    const startupAbort=new AbortController();
     const start=async()=>{
       const ledger=loader.current!;
       ledger.startBrowserObservers();
@@ -303,7 +304,7 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},startupAbort.signal);
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -326,7 +327,7 @@ function NorthHeightsPreview(){
       }
     };
     void start();
-    return()=>{closed=true;controller.current?.dispose();controller.current=null;};
+    return()=>{closed=true;startupAbort.abort();controller.current?.dispose();controller.current=null;};
   },[]);
   const close=()=>{setPanel("pause");setPaused(false);setMapOpen(false);setInformationOpen(false);};
   useEffect(()=>{
