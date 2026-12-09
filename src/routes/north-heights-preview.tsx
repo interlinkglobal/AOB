@@ -342,6 +342,12 @@ function NorthHeightsPreview(){
   },[feedback]);
   const clock=Math.floor(meridianMinute/60).toString().padStart(2,"0")+":"+
     Math.floor(meridianMinute%60).toString().padStart(2,"0");
+  const downloadStartupDiagnostics=()=>{
+    const data=JSON.stringify(loader.current?.snapshot()??loadingSnapshot,null,2);
+    const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+    const link=document.createElement("a");link.href=url;link.download="gtd-north-heights-loading.json";link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),3000);
+  };
   const snapshot:GameSnapshot={
     lifecycle:ready?(paused?"paused":"running"):"bootstrapping",
     context:vehicle?"driving":"walking",location,
@@ -370,6 +376,8 @@ function NorthHeightsPreview(){
             const a=document.createElement("a");a.href=url;a.download="gtd-world-opt-001.json";a.click();
             window.setTimeout(()=>URL.revokeObjectURL(url),3000);
           }}>Export JSON</button>
+        {ready&&<button type="button" className="mt-1 ml-2 rounded border border-white/50 px-2 py-1"
+          onClick={downloadStartupDiagnostics}>Export startup JSON</button>}
       </aside>}
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
@@ -513,10 +521,7 @@ function NorthHeightsPreview(){
       {!ready&&<BootstrapOverlay entries={initialStartupChecklist()}
         measured={loadingSnapshot} elapsedSeconds={loadingSeconds}
         error={failed?status:null}
-        onDownloadStartupDiagnostics={()=>{const data=JSON.stringify(loader.current?.snapshot()??loadingSnapshot,null,2);
-          const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
-          const link=document.createElement("a");link.href=url;link.download="gtd-north-heights-loading.json";link.click();
-          window.setTimeout(()=>URL.revokeObjectURL(url),3000);}}
+        onDownloadStartupDiagnostics={downloadStartupDiagnostics}
       />}
       {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
         <div className="poi010-context-actions" aria-label="Contextual vehicle and elevator controls">
