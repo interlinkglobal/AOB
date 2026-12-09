@@ -37,6 +37,8 @@ export function pedestrianCharacterClip001(state:PedState001):Clip{
  return state==="wait"?"idle":"walk";
 }
 export interface PedestrianCharacterRenderer001{
+ isRealized:(id:string)=>boolean;
+ retireAbsent:(sim:NorthHeightsPedestrianSimulator001)=>void;
  readonly ready:boolean;readonly active:number;readonly pooled:number;
  readonly skeletons:number;readonly loadedAppearances:number;
  readonly failedAppearances:number;readonly pendingAppearances:number;
@@ -189,6 +191,8 @@ export async function loadNorthHeightsPedestrianCharacters001(
  };
  report?.("60 unique NPC appearances available for player-centred proximity streaming");
  return{
+   isRealized:id=>assigned.has(id),
+   retireAbsent(sim){const live=new Set(sim.agents.filter(a=>a.state!=="inside").map(a=>a.id));for(const [id,slot] of assigned)if(!live.has(id))release(slot);},
    get ready(){return !disposed;},
    get active(){return assigned.size;},
    get pooled(){return pool.length;},
@@ -226,13 +230,12 @@ export async function loadNorthHeightsPedestrianCharacters001(
      let releasedThisFrame=0;
      for(const [id,slot] of [...assigned]){
        const agent=byId.get(id);
-       if((!agent||!pedestrianCharacterEligible001(agent,point,true,mobile))&&
-          releasedThisFrame<maxReleasesPerFrame){
+       if(!agent||agent.state==="inside"||(!sim.localPopulation&&!pedestrianCharacterEligible001(agent,point,true,mobile)&&releasedThisFrame<maxReleasesPerFrame)){
          release(slot);releasedThisFrame++;
        }
      }
      const candidates=sim.agents.filter(a=>
-       !assigned.has(a.id)&&pedestrianCharacterEligible001(a,point,false,mobile));
+       !assigned.has(a.id)&&(sim.localPopulation?a.state!=="inside":pedestrianCharacterEligible001(a,point,false,mobile)));
      candidates.sort((a,b)=>{
        const priority=pedestrianCharacterPriority001(a.state)-pedestrianCharacterPriority001(b.state);
        if(priority)return priority;
@@ -244,7 +247,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
        if(!containers.has(a.appearanceId)){
          requestAsset(a.appearanceId);continue;
        }
-       if(activatedThisFrame>=maxActivationsPerFrame)continue;
+       if(activatedThisFrame>=maxActivationsPerFrame||(sim.localPopulation&&!sim.canRealize(a)))continue;
        let slot=pool.find(p=>p.assigned===null&&p.appearance===a.appearanceId);
        if(!slot){
          if(createdThisFrame>=maxActivationsPerFrame)continue;

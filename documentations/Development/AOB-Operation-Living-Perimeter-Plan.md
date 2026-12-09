@@ -2,7 +2,7 @@
 ## North Heights — player-centric civilian and vehicle activity
 
 **Date:** 9 December 2026  
-**Status:** Design agreed; documentation authorized. Runtime implementation and preview deployment are not yet authorized.  
+**Status:** Runtime implementation and dedicated branch preview authorized by owner, 10 December 2026. Device performance acceptance remains pending.
 **Branch:** `perf/north-heights-player-streaming`  
 **Baseline:** `aa06cd4efda5ca8a54d303e663620ea420377579` (verified Android debug build source `b2c94c63fad52033a578c010cbbd4e3505fdfe41`).  
 **Related:** [Player-centric streaming plan](AOB-North-Heights-Player-Streaming-Plan.md), [streaming verification](AOB-North-Heights-Player-Streaming-Verification.md), [traffic pause plan](AOB-North-Heights-Traffic-Pause-Plan.md).
@@ -82,7 +82,7 @@ Reuse existing pedestrian graph, sidewalk/doorway connections, crossings, GLB ap
 
 The Caraspace soldiers and new combat/NPC behaviour are explicitly excluded. They may use this residency architecture later but are not part of civilian restoration.
 
-## 7. Implementation sequence (not authorized yet)
+## 7. Implementation sequence
 
 1. **Boundary contract and tests.** Expose actual ready spatial coverage from the existing streaming controller, including empty/road-only cells and overlapping lot boundaries. Prove pure membership, movement ordering, camera independence, retention, reset and occupied-car safety before enabling actors.
 2. **Vehicle lifecycle.** Refactor NH012 admission/removal and local active-set simulation, collision/audio/render synchronization and junction cleanup. Enable vehicles alone in an isolated preview/test configuration. Validate walking, boarding, driving, collision and traffic continuity.
@@ -116,4 +116,18 @@ Acceptance is not a single FPS target guessed in advance. Demonstrate that local
 - Do not enable a citywide simulation disguised as render culling.
 - Storyline work, including Finch and Diane, is deferred until all required physics are ready. Preserve existing code and non-story structural city/lift functionality; do not implement, reactivate or test story progression as a deliverable of this operation.
 - No production deployment, merge, combat/soldier implementation or new APK is authorized by this document.
-- This record confirms the direction discussed on 9 December 2026. It is a plan only; implementation, state changes and preview deployment await a separate owner instruction.
+- This record confirms the direction discussed on 9 December 2026. The owner subsequently authorized implementation and preview deployment on 10 December 2026; production promotion and APK generation remain outside scope.
+
+
+## 10. Implementation parameters and reproducible preview modes
+
+- One read-only ready spatial-cell snapshot, independent of camera and owner-only optional/pinned cells. All intersecting owner detail and physics must be committed before publication. Retirement runs before the streaming apply callback.
+- The original 62 Sedan and 60 pedestrian identity records are retained as dormant data, not simulated actors. Admission scales to ready lane length and local doorway count; lane candidates and scoped pedestrian graph are cached by readiness revision. Admission is capped at two per half-second reconciliation (four on explicit anchor transitions).
+- Sedans admit at least 20 m from Reese, prefer approximately 65 m, use a conservative 10 m ready margin and measured hull clearance; boundary retirement uses the hull radius plus 7 m away from the player. Pedestrians use 0.7 m ready movement margin, bounded local routes and safe doorway origins (at least 10 m away). These are first-pass tuning parameters, not device-accepted constants.
+- Occupied Sedans are exempt from ambient retirement, with readiness moving with the occupied vehicle. Other cars leave the simulator, junction state, hull set, renderer and engine audio together. Pedestrian rigs release immediately on retirement; only realized rigs enter vehicle contacts and the character-controller capsule set.
+- For A/B comparison, append `?vehicles=0&pedestrians=0` to the preview route. `?pedestrians=0` isolates vehicles and `?vehicles=0` isolates pedestrians. Neither switch activates story systems.
+- The diagnostics expose ready coverage revision/cell count, active and dormant populations, admission/retirement counts, denied and forced-out events, hulls/capsules, rigs, audio, out-of-coverage violations and timing. GPU/frame-time percentiles, visually imperceptible retirement, and physical Android performance require separate real-device observation. Headless counts do not establish device performance acceptance.
+
+### Local test evidence
+
+The first full regression run after integration completed with **208 test files and 872 tests passing**. The focused rerun after density/cache adjustments passed all 10 tests, including the 1,600-step (80 simulated seconds) repeated relocation test, active/dormant identity conservation, out-of-coverage checks, lane spacing, reservation validity, independent story-off switches and occupied-car retention. The full CI/preview build remains the final source-commit gate.

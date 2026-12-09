@@ -2,10 +2,10 @@ import {describe,expect,it} from "vitest";
 import {readFileSync} from "node:fs";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 
-describe("North Heights traffic pause",()=>{
-  it("defaults to no vehicles, pedestrian actors, Finch or Diane mission",()=>{
+describe("North Heights Living Perimeter",()=>{
+  it("restores ambient vehicles and pedestrians but never story systems",()=>{
     expect(northHeightsTrafficFeatures()).toEqual({
-      vehicles:false,pedestrians:false,finch:false,dianeMission:false,
+      vehicles:true,pedestrians:true,finch:false,dianeMission:false,
     });
   });
 
@@ -13,7 +13,7 @@ describe("North Heights traffic pause",()=>{
     "restores vehicles (%s) and pedestrians (%s) independently",
     (vehicles,pedestrians)=>{
       expect(northHeightsTrafficFeatures({vehicles,pedestrians})).toEqual({
-        vehicles,pedestrians,finch:pedestrians,dianeMission:vehicles&&pedestrians,
+        vehicles,pedestrians,finch:false,dianeMission:false,
       });
     },
   );

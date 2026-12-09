@@ -40,10 +40,89 @@ function connectedComponents(graph:PedGraph001){
  }
  return {component,count};
 }
+import type {NorthHeightsActivityCoverage,Point} from "../streaming/north-heights-player-streaming";
 export class NorthHeightsPedestrianSimulator001{
  readonly graph:PedGraph001;
  readonly agents:PedAgent001[]=[];
- readonly population=PED001_POPULATION;
+ get population(){return this.agents.length;}
+ private dormant:PedAgent001[]|null=null;
+ private coverage:NorthHeightsActivityCoverage|null=null;
+ private localDoors:string[]=[];
+ private localGraph:PedGraph001|null=null;
+ canRealize(a:PedAgent001){
+   const player=this.playerOccupancy?.();
+   return (!this.canOccupyVehicleFreeSpace||this.canOccupyVehicleFreeSpace(a.x,a.z))&&
+     (!player||Math.hypot(a.x-player.x,a.z-player.z)>.85);
+ }
+ get localPopulation(){return this.dormant!==null;}
+ get dormantCount(){return this.dormant?.length??0;}
+ admissions=0;
+ retirements=0;
+ admissionDenied=0;
+ peakActive=0;
+ forcedRetirements=0;
+ enableLocalPopulation(){if(!this.dormant)this.dormant=this.agents.splice(0);}
+ private routeReady(route:readonly string[]){
+   if(!this.coverage)return true;
+   for(let i=0;i<route.length;i++){
+     const p=this.graph.nodes.get(route[i]!)!;
+     if(!this.coverage.contains(p,.7))return false;
+     if(i===0)continue;
+     const q=this.graph.nodes.get(route[i-1]!)!;
+     const n=Math.ceil(Math.hypot(p.x-q.x,p.z-q.z)/2);
+     for(let j=1;j<n;j++)if(!this.coverage.contains({x:q.x+(p.x-q.x)*j/n,z:q.z+(p.z-q.z)*j/n},.7))return false;
+   }
+   return true;
+ }
+ retireOutside(coverage:NorthHeightsActivityCoverage,anchor:Point){
+   if(!this.dormant)return;
+   for(let i=this.agents.length-1;i>=0;i--){
+     const a=this.agents[i]!;
+     if(coverage.contains(a,.7))continue;
+     this.forcedRetirements++;
+     this.agents.splice(i,1);this.dormant.push(a);this.retirements++;
+     this.hornAlertUntil.delete(a.id);this.missionReserved001.delete(a.id);
+     if(a.stranded){a.stranded=false;this.stranded--;}
+   }
+ }
+ reconcileLocalPopulation(coverage:NorthHeightsActivityCoverage,anchor:Point,limit=2){
+   if(!this.dormant)return;
+   const changed=this.coverage?.revision!==coverage.revision;
+   this.coverage=coverage;
+   this.retireOutside(coverage,anchor);
+   if(changed){
+     const links=new Map<string,PedGraph001["links"] extends Map<string,infer T>?T:never>();
+     for(const [id,edges] of this.graph.links){
+       if(!coverage.contains(this.graph.nodes.get(id)!, .7))continue;
+       links.set(id,edges.filter(e=>this.routeReady([id,e.to])));
+     }
+     this.localGraph={...this.graph,links};
+     this.routeCache.clear();
+     this.localDoors=this.eligibleBuildings.filter(id=>coverage.contains(this.graph.nodes.get(this.graph.entrances.get(id)!)!,2));
+     for(const a of this.agents)if(a.state!=="inside"&&!this.routeReady(a.route.slice(a.segment)))this.reroute(a);
+   }
+   for(let i=this.agents.length-1;i>=0;i--){
+     const a=this.agents[i]!;
+     if(a.state==="inside"||this.routeReady(a.route.slice(a.segment)))continue;
+     if(a.state!=="cross"&&Math.hypot(a.x-anchor.x,a.z-anchor.z)>35&&!coverage.contains(a,8)){
+       this.agents.splice(i,1);this.dormant.push(a);this.retirements++;
+       this.hornAlertUntil.delete(a.id);
+     }
+   }
+   const target=Math.round(PED001_POPULATION*this.localDoors.length/this.eligibleBuildings.length);
+   for(const origin of this.localDoors){
+     if(limit<=0||this.agents.length>=target||!this.dormant.length)break;
+     const p=this.graph.nodes.get(this.graph.entrances.get(origin)!)!;
+     if(Math.hypot(p.x-anchor.x,p.z-anchor.z)<10||this.agents.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<2))continue;
+     if(this.canOccupyVehicleFreeSpace&&!this.canOccupyVehicleFreeSpace(p.x,p.z))continue;
+     const a=this.dormant[0]!;
+     const old=a.origin;a.origin=origin;
+     if(!this.pickDestination(a,this.graph.entrances.get(origin)!)){a.origin=old;this.admissionDenied++;continue;}
+     Object.assign(a,{destination:origin,x:p.x,z:p.z,route:[],segment:0,progress:0,state:"inside",
+       stateAge:0,insideSeconds:nextRandom(a)*2,avoidOffset:0,avoidTarget:0});
+     this.dormant.shift();this.agents.push(a);this.admissions++;this.peakActive=Math.max(this.peakActive,this.agents.length);limit--;
+   }
+ }
  readonly connectedComponents:number;
  readonly unreachableBuildings:readonly string[];
  tick=0;
@@ -137,7 +216,7 @@ export class NorthHeightsPedestrianSimulator001{
      if(valid)return [...cached];
      this.routeCache.delete(key);
    }
-   const route=pedestrianRoute001(this.graph,from,to);
+   const route=pedestrianRoute001(this.localGraph??this.graph,from,to);
    if(route.length>=2){
      if(this.routeCache.size>=256)
        this.routeCache.delete(this.routeCache.keys().next().value!);
@@ -152,10 +231,10 @@ export class NorthHeightsPedestrianSimulator001{
    if(state==="cross"){a.crossingsTraversed++;this.crossingsTraversed++;}
  }
  private pickDestination(a:PedAgent001,from:string,preferred?:string){
-   const candidates=this.destinations.get(a.origin)??[];
+   const candidates=this.dormant?this.localDoors.filter(id=>id!==a.origin):this.destinations.get(a.origin)??[];
    // Destination selection is uniform among connected entrances as a temporary
    // diagnostic baseline. No minimum/maximum walking distance is imposed.
-   const options=preferred?[preferred,...candidates.filter(id=>id!==preferred)]:candidates;
+   const options=preferred&&candidates.includes(preferred)?[preferred,...candidates.filter(id=>id!==preferred)]:candidates;
    if(!options.length)return null;
    const first=preferred?0:Math.floor(nextRandom(a)*options.length);
    // Bounded route attempts followed by deterministic exhaustive fallback.
@@ -164,13 +243,13 @@ export class NorthHeightsPedestrianSimulator001{
      const to=this.graph.entrances.get(id);
      if(!to||to===from)continue;
      const route=this.route(from,to);
-     if(route.length>=2)return {id,route};
+     if(route.length>=2&&this.routeReady(route))return {id,route};
    }
    for(const id of options){
      const to=this.graph.entrances.get(id);
      if(!to||to===from)continue;
      const route=this.route(from,to);
-     if(route.length>=2)return {id,route};
+     if(route.length>=2&&this.routeReady(route))return {id,route};
    }
    return null;
  }
@@ -240,6 +319,7 @@ export class NorthHeightsPedestrianSimulator001{
    }
    const player=this.peopleAvoidanceEnabled?(this.playerOccupancy?.()??null):null;
    const clearPerson=(a:PedAgent001,x:number,z:number):boolean=>{
+    if(this.coverage&&!this.coverage.contains({x,z},.7))return false;
     if(this.canOccupyVehicleFreeSpace&&!this.canOccupyVehicleFreeSpace(x,z))return false;
     if(!this.peopleAvoidanceEnabled)return true;
     if(player&&Math.abs(player.y-(this.groundAt(x,z)+.92))<1.45){
@@ -302,7 +382,7 @@ export class NorthHeightsPedestrianSimulator001{
        const nextState:PedState001=kind==="park"?"park":kind==="crossing"?"cross":
          kind==="entrance"?(a.segment===0?"depart":"arrive"):"walk";
        this.setState(a,nextState);
-       if(a.progress>=length-EPS&&Math.abs(a.avoidOffset)<.015){
+       if(a.progress>=length-EPS&&Math.abs(a.avoidOffset)<.015&&(!this.coverage||this.coverage.contains(q,.7))){
          a.x=q.x;a.z=q.z;
          a.segment++;a.progress=0;a.avoidOffset=0;a.avoidTarget=0;
          if(a.segment===a.route.length-1){this.arrive(a);break;}

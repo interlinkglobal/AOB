@@ -3,14 +3,14 @@ export const NORTH_HEIGHTS_AMBIENT_TRAFFIC: Readonly<{
   vehicles: boolean;
   pedestrians: boolean;
 }> = {
-  vehicles: false,
-  pedestrians: false,
+  vehicles: true,
+  pedestrians: true,
 };
 
 export function northHeightsTrafficFeatures(traffic = NORTH_HEIGHTS_AMBIENT_TRAFFIC) {
   return {
     ...traffic,
-    finch: traffic.pedestrians,
-    dianeMission: traffic.vehicles && traffic.pedestrians,
+    finch: false,
+    dianeMission: false,
   };
 }

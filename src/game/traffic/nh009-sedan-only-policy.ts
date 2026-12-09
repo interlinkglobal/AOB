@@ -27,14 +27,14 @@ export function sedanPaint009(agentId:string):string{
  }
  return NH009_SEDAN_PAINTS[(h>>>0)%NH009_SEDAN_PAINTS.length]!;
 }
-export function sedanFleetAudit009(snapshot:NH012TrafficSnapshot){
- if(snapshot.count!==NH009_SEDAN_COUNT||snapshot.agents.length!==NH009_SEDAN_COUNT)
+export function sedanFleetAudit009(snapshot:NH012TrafficSnapshot,local=false){
+ if(snapshot.count!==snapshot.agents.length||snapshot.count>NH009_SEDAN_COUNT||(!local&&snapshot.count!==NH009_SEDAN_COUNT))
    throw Error("GEN-VEH-009 sedan fleet must contain exactly 62 live NH-012 agents");
  const uniqueIds=new Set(snapshot.agents.map(a=>a.id));
- if(uniqueIds.size!==NH009_SEDAN_COUNT)
+ if(uniqueIds.size!==snapshot.count)
    throw Error("GEN-VEH-009 duplicate/missing traffic identities");
  const paints=new Set(snapshot.agents.map(a=>sedanPaint009(a.id)));
- if(paints.size<8)throw Error("GEN-VEH-009 insufficient sedan paint variation");
- return {vehicles:NH009_SEDAN_COUNT,model:NH009_SEDAN_MODEL,
+ if(!local&&paints.size<8)throw Error("GEN-VEH-009 insufficient sedan paint variation");
+ return {vehicles:snapshot.count,model:NH009_SEDAN_MODEL,
    colors:paints.size,missing:0} as const;
 }

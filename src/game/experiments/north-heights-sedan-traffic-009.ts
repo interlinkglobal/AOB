@@ -42,7 +42,7 @@ export function sedanSignedWheelTravel009(
 
 export interface NH009SedanTraffic{
  update(snapshot:NH012TrafficSnapshot,exclude:ReadonlySet<string>,camera?:Camera,
-   activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>):{
+   activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>,local?:boolean):{
    vehicles3D:number;sourceGLBs:0;lowDetail:number;defaultFleet:number;dots:0;
    resident:number;culled:number;full:number;medium:number;distant:number;renderMs:number;
  };
@@ -145,17 +145,20 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
       (lastCamera.y-camera.position.y)/deltaSeconds>5;
     return apparent>(rapidDescent?14:42)?0:apparent>10?1:2;
   }
- let tick=-1;
+ let tick=-1,membership="";
  let last={vehicles3D:0,sourceGLBs:0 as const,lowDetail:0,defaultFleet:0,dots:0 as const,
    resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
  return {
-  update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>()){
+  update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>(),local=false){
+    const ids=local?snapshot.agents.map(a=>a.id).join("|"):"";
     const moved=camera?Math.hypot(camera.position.x-lastCamera.x,camera.position.y-lastCamera.y,camera.position.z-lastCamera.z):0;
     const centreMoved=activityCentre&&Number.isFinite(lastActivityCentre.x)
       ?Math.hypot(activityCentre.x-lastActivityCentre.x,activityCentre.z-lastActivityCentre.z):Infinity;
-    if(snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
+    if(ids===membership && snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
-    sedanFleetAudit009(snapshot);
+    sedanFleetAudit009(snapshot,local);
+    membership=ids;
+    if(local){const live=new Set(snapshot.agents.map(a=>a.id));for(const k of positions.keys())if(!live.has(k))positions.delete(k);}
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;
@@ -164,7 +167,7 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
       const previous=positions.get(a.id);
       const pinnedAgent=pinned.has(a.id);
       const wasResident=residentAgents.has(a.id);
-      const eligible=nh012IsRenderResident(a,activityCentre,wasResident,pinnedAgent);
+      const eligible=local||nh012IsRenderResident(a,activityCentre,wasResident,pinnedAgent);
       if(activityCentre){
         if(eligible)residentAgents.add(a.id);else residentAgents.delete(a.id);
       }

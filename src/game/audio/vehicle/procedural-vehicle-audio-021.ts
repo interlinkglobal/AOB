@@ -341,6 +341,11 @@ export class ProceduralVehicleAudio021 {
     }
     return true;
   }
+  retainLiveVehicles(ids:ReadonlySet<string>):void{
+    for(const [id,voice] of this.voices)if(!ids.has(id)){voice.stop();this.voices.delete(id);}
+    this.selections=this.selections.filter(id=>ids.has(id));
+    for(const id of this.lastHorn.keys())if(!ids.has(id))this.lastHorn.delete(id);
+  }
   /** Audio-LOD selection is independent of Babylon mesh LOD.
    * Call on a bounded cadence (20Hz max), not on every physics substep. */
   sync(cars:readonly VehicleAudioTelemetry021[],

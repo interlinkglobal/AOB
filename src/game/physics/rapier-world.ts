@@ -15,6 +15,7 @@ export class MeridianPhysics {
   private readonly vehicleNoStepColliders = new Map<number, RAPIER.Collider>();
   /** POI-009: capped Rapier query blockers for nearby logical NPCs only. */
   private readonly nearbyPeople=new Map<string,RAPIER.RigidBody>();
+  get nearbyPedestrianCount(){return this.nearbyPeople.size;}
   // NH-010 vehicle-only swept barriers: DO NOT register Rapier colliders,
   // because people must be able to enter actual pedestrian doorways.
   private readonly vehicleOnlyFootprints = new Map<number,{

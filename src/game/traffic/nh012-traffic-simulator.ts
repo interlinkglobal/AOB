@@ -3,7 +3,7 @@
 import {
  buildNorthHeightsTrafficGraph012,nh012PointOnConnector,nh012PointOnEdge,
  nh012HeadingBetween, NH012_SIMULATION_DT,
- type TrafficGraph012,type TrafficConnector012,
+ type TrafficGraph012,type TrafficConnector012,type TrafficEdge012,
 } from "./nh012-lane-network";
 import {NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH} from "@/game/vehicles/nh-solid-vehicle-collision-017";
 import {
@@ -67,10 +67,86 @@ export interface NH012TrafficSnapshot {
  readonly braking:number;readonly stopped:number;readonly turning:number;
  readonly agents:readonly NH012Agent[];
 }
+import type {NorthHeightsActivityCoverage,Point} from "../streaming/north-heights-player-streaming";
+
 export class NH012TrafficSimulator {
  readonly graph:TrafficGraph012;
  readonly agents:NH012Agent[]=[];
- readonly population:number;
+ get population(){return this.agents.length;}
+ private dormant:NH012Agent[]|null=null;
+ private coverage:NorthHeightsActivityCoverage|null=null;
+ private occupiedId:string|null=null;
+ private slotRevision=-1;
+ private localSlots:{edge:TrafficEdge012;s:number;x:number;z:number}[]=[];
+ private localTarget=0;
+ get localPopulation(){return this.dormant!==null;}
+ get dormantCount(){return this.dormant?.length??0;}
+ admissions=0;
+ retirements=0;
+ admissionDenied=0;
+ peakActive=0;
+ forcedRetirements=0;
+ enableLocalPopulation(){
+   if(!this.dormant)this.dormant=this.agents.splice(0);
+ }
+ retireOutside(coverage:NorthHeightsActivityCoverage,anchor:Point,occupied:string|null,inner=false){
+   if(!this.dormant)return;
+   for(let i=this.agents.length-1;i>=0;i--){
+     const a=this.agents[i]!;
+     if(a.id===occupied)continue;
+     const margin=Math.hypot(a.length,a.width)/2;
+     if(coverage.contains(a,margin)&&(!inner||coverage.contains(a,margin+7)||
+       Math.hypot(a.x-anchor.x,a.z-anchor.z)<32))continue;
+     if(!coverage.contains(a,margin))this.forcedRetirements++;
+     this.agents.splice(i,1);this.dormant.push(a);this.retirements++;
+     for(const [junction,id] of this.reservations)if(id===a.id)this.reservations.delete(junction);
+     this.impactMotion.delete(a.id);this.impactRecovery.delete(a.id);this.impactCooldown.delete(a.id);
+     this.freeParkedAgents.delete(a.id);
+     if(this.driverBrakeId===a.id)this.driverBrakeId=null;
+     if(this.driverThrottleId===a.id)this.driverThrottleId=null;
+     if(this.driverTurn?.agentId===a.id)this.driverTurn=null;
+     if(this.targeted?.agentId===a.id)this.targeted=null;
+   }
+ }
+ reconcileLocalPopulation(coverage:NorthHeightsActivityCoverage,anchor:Point,occupied:string|null,limit=2){
+   if(!this.dormant)return;
+   this.coverage=coverage;this.occupiedId=occupied;
+   this.retireOutside(coverage,anchor,occupied,true);
+   if(!this.dormant.length)return;
+   if(this.slotRevision!==coverage.revision){
+     this.slotRevision=coverage.revision;
+     this.localSlots=[];
+     let eligibleLength=0,totalLength=0;
+     for(const edge of this.graph.edges.values()){
+       totalLength+=edge.length;
+       for(let s=5;s<edge.length-5;s+=5){
+         const p=nh012PointOnEdge(edge,s);
+         if(!coverage.contains(p,10))continue;
+         eligibleLength+=5;
+         this.localSlots.push({edge,s,...p});
+       }
+     }
+     this.localTarget=Math.round((this.agents.length+this.dormant.length)*eligibleLength/Math.max(1,totalLength));
+   }
+   const target=this.localTarget;
+   if(this.agents.length>=target)return;
+   // Prefer approaches around the inner perimeter, rather than piling up
+   // all cars in the farthest corner. The camera never influences admission.
+   const slots=this.localSlots.filter(p=>Math.hypot(p.x-anchor.x,p.z-anchor.z)>=20)
+     .sort((a,b)=>Math.abs(Math.hypot(a.x-anchor.x,a.z-anchor.z)-65)-Math.abs(Math.hypot(b.x-anchor.x,b.z-anchor.z)-65));
+   for(const slot of slots){
+     if(limit<=0||this.agents.length>=target||!this.dormant.length)break;
+     const a=this.dormant[0]!,heading=nh012HeadingBetween(slot.edge.start,slot.edge.end);
+     if(this.agents.some(b=>Math.hypot(b.x-slot.x,b.z-slot.z)<Math.max(a.length,b.length)+5)){this.admissionDenied++;continue;}
+     if(this.solidAdmission&&!this.solidAdmission(a,{x:slot.x,z:slot.z,heading})){this.admissionDenied++;continue;}
+     Object.assign(a,{edgeId:slot.edge.id,connectorId:null,plannedConnectorId:null,s:slot.s,
+       x:slot.x,z:slot.z,heading,speed:2,state:"moving",destination:slot.edge.to,arrivalTick:-1,waitTicks:0,manualSteer:0});
+     this.dormant.shift();this.agents.push(a);this.admissions++;this.peakActive=Math.max(this.peakActive,this.agents.length);limit--;
+   }
+ }
+ allowsAmbientPose(agent:NH012Agent,point:Point,occupied:string|null){
+   return !this.dormant||agent.id===occupied||!!this.coverage?.contains(point,Math.hypot(agent.length,agent.width)/2);
+ }
  private readonly rng:()=>number;
  private readonly reservations=new Map<string,string>();
  /** POI-010: transparent deadlock witnesses, not teleport/recovery cheats. */
@@ -636,7 +712,7 @@ export class NH012TrafficSimulator {
  tick=0;
  constructor(population=125,seed=120125,graph=buildNorthHeightsTrafficGraph012()){
    if(!Number.isInteger(population)||population<1||population>125)throw Error("NH012 population outside 1..125");
-   this.population=population;this.graph=graph;this.rng=randomSeeded(seed);
+   this.graph=graph;this.rng=randomSeeded(seed);
    this.destinationNodes=[...graph.nodes.keys()];
    const available=[...graph.edges.values()];
    for(let i=available.length-1;i>0;i--){
@@ -669,7 +745,12 @@ export class NH012TrafficSimulator {
   }
    const cached=agent.plannedConnectorId?this.graph.connectors.get(agent.plannedConnectorId):undefined;
    if(cached)return cached;
-   const options=this.graph.turns.get(edge.id)??[];
+   const allOptions=this.graph.turns.get(edge.id)??[];
+   const localOptions=this.coverage?allOptions.filter(c=>{
+     const next=this.graph.edges.get(c.outgoing)!;
+     return this.coverage!.contains(next.start,5)&&this.coverage!.contains(nh012PointOnEdge(next,Math.min(next.length,12)),5);
+   }):allOptions;
+   const options=localOptions.length?localOptions:allOptions;
    if(!options.length)throw Error("NH012 no legal turn at "+edge.to);
    if(edge.to===agent.destination)
      agent.destination=this.destinationNodes[Math.floor(this.rng()*this.destinationNodes.length)]!;
@@ -697,7 +778,8 @@ export class NH012TrafficSimulator {
  /** Preserve the exact contact point instead of rolling back a whole
   * 20 Hz autonomous frame (which created the conspicuous air gap). */
  private keepSolidMove(a:NH012Agent,old:NH012Agent):void{
-   if(!this.solidAdmission)return;
+   if(!this.solidAdmission&&!this.coverage)return;
+   const admission=(pose:SedanStage6Pose)=>this.allowsAmbientPose(a,pose,this.occupiedId)&&(this.solidAdmission?.(a,pose)??true);
    const target={...a},dx=target.x-old.x,dz=target.z-old.z;
    const headingDelta=Math.atan2(Math.sin(target.heading-old.heading),
      Math.cos(target.heading-old.heading));
@@ -707,11 +789,11 @@ export class NH012TrafficSimulator {
      heading:old.heading+headingDelta*t});
    for(let i=1;i<=count;i++){
      const t=i/count;
-     if(this.solidAdmission(a,at(t))){validFraction=t;continue;}
+     if(admission(at(t))){validFraction=t;continue;}
      let lo=validFraction,hi=t;
      for(let j=0;j<11;j++){
        const mid=(lo+hi)/2;
-       if(this.solidAdmission(a,at(mid)))lo=mid;else hi=mid;
+       if(admission(at(mid)))lo=mid;else hi=mid;
      }
      if(old.connectorId&&!target.connectorId){
        const c=this.graph.connectors.get(old.connectorId);
