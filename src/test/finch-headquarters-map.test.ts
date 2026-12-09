@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
+import {planNorthHeightsBuildings} from "../game/experiments/north-heights-building-plan";
 import {NORTH_HEIGHTS_FINCH_HEADQUARTERS_001} from "../game/experiments/north-heights-finch-hq-001";
 import {
  NORTH_HEIGHTS_MAP_FINCH_HQ_001,NORTH_HEIGHTS_MAP_BLOCKS_010,
@@ -17,9 +18,13 @@ describe("POI-002 Finch headquarters map designation",()=>{
   expect(hq.meetingFloor).toBe(53);
   expect(hq.status).toBe("location-only");
   expect(hq.position).toEqual({x:46.002,z:-94.18});
-  const generator=read("src/game/experiments/north-heights-reconstruction-001.ts");
-  expect(generator).toContain('lot.block === "NH-04-06"');
-  expect(generator).toContain("lot.floors = 53");
+  const {lots,lotSpecs}=planNorthHeightsBuildings();
+  expect(lots.find(lot=>lot.id===hq.buildingId)).toMatchObject({
+   block:hq.blockId,x:hq.position.x,z:hq.position.z,floors:hq.storeys,family:"glass",
+  });
+  expect(lotSpecs.find(lot=>lot.id===hq.buildingId)).toMatchObject({
+   position:hq.position,archetype:"podium-tower",overrides:{floors:hq.storeys},
+  });
  });
  it("projects to the correct building block without mirroring the map",()=>{
   const hq=NORTH_HEIGHTS_MAP_FINCH_HQ_001;
