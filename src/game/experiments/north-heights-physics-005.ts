@@ -43,6 +43,7 @@ export function northHeightsBuildingCollision005(lots:readonly BuildingSpec[]){
 /** A single Rapier trimesh per independently owned visible ground layer. */
 export async function createNorthHeightsWalk005(
   scene:Scene,lots:readonly BuildingSpec[],spawn:{x:number;z:number},
+  options:{groupedBuildingBodies?:boolean}={},
 ):Promise<NorthHeightsWalk005>{
   const physics=await MeridianPhysics.create();
   const handles:{dispose:()=>void}[]=[];
@@ -89,10 +90,20 @@ export async function createNorthHeightsWalk005(
       // down so a person cannot walk beneath the window glazing.
       const shellBase=y-.62,shellH=h+.62;
       const t=.22;
+      // One disposable fixed body owns this lot's existing shapes. The body
+      // stays at the origin, so each collider still uses its exact world pose.
+      const yaw=lot.yawRadians??0;
+      const rotation={x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)};
+      const buildingBody=options.groupedBuildingBodies!==false
+        ?physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()):null;
+      if(buildingBody)handles.push({dispose:()=>physics.world.removeRigidBody(buildingBody)});
       const wall=(px:number,py:number,pz:number,hw:number,hh:number,hd:number)=>{
         if(hw<=0||hh<=0||hd<=0)return;
-        handles.push(physics.addStaticBox({x:px,y:py,z:pz},
-          {x:hw,y:hh,z:hd},lot.yawRadians??0));
+        if(buildingBody)physics.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(hw,hh,hd).setTranslation(px,py,pz).setRotation(rotation),
+          buildingBody,
+        );
+        else handles.push(physics.addStaticBox({x:px,y:py,z:pz},{x:hw,y:hh,z:hd},yaw));
       };
       // Four continuous walls. The +Z facade is physically closed to match
       // the uninterrupted window glazing; no pedestrian opening is retained.
