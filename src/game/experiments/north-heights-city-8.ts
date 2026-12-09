@@ -1,4 +1,5 @@
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
+import {northHeightsMapCoverage,type NorthHeightsMapTelemetry} from "./north-heights-map-telemetry";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
  * Rejected City Pack 8 remains a reference image only; ZERO runtime model imports.
@@ -119,8 +120,12 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  mapOptions?: {
+    traffic:ReturnType<typeof northHeightsTrafficFeatures>;
+    onTelemetry:(snapshot:NorthHeightsMapTelemetry)=>void;
+  },
 ): Promise<NorthHeightsInspection> {
-  const trafficFeatures=northHeightsTrafficFeatures();
+  const trafficFeatures=mapOptions?.traffic??northHeightsTrafficFeatures();
   configureLocalGameDecoders();
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false }, true);
   const scene = new Scene(engine);
@@ -361,6 +366,26 @@ export async function createNorthHeightsCity8(
     if(force||lastLocationText!==location.text){
       lastLocationText=location.text;
       onLocationChange?.(location.text);
+    }
+    if(mapOptions){
+      const direction=camera.getForwardRay().direction;
+      const pedestrianCandidates=(pedestrians?.agents??[]).filter(a=>a.state!=="inside").map(a=>({
+        id:a.id,kind:"pedestrian" as const,x:a.x,y:northHeightsGround(a.x,a.z)+.9,z:a.z,
+        speedMps:a.state==="wait"?0:a.speed,
+      }));
+      const vehicleCandidates=(traffic?.agents??[]).filter(a=>a.id!==ridingSedanId).map(a=>({
+        id:a.id,kind:"vehicle" as const,x:a.x,y:northHeightsGround(a.x,a.z)+.8,z:a.z,speedMps:a.speed,
+      }));
+      const coverage=northHeightsMapCoverage(player,{
+        x:camera.position.x,y:camera.position.y,z:camera.position.z,direction,
+        verticalFov:camera.fov,aspect:engine.getAspectRatio(camera),
+      },[...pedestrianCandidates,...vehicleCandidates],cameraBlockers);
+      mapOptions.onTelemetry({
+        ...coverage,location:location.text,
+        speedMps:Math.abs(passenger?.speed??lastTravelSpeed),
+        vehicleName:passenger?"Sedan":null,
+        population:{vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0},
+      });
     }
   };
   const setCameraAt=(player:{x:number;y:number;z:number})=>{

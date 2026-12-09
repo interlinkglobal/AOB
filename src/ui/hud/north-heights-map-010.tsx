@@ -1,17 +1,16 @@
-import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
+import {memo,useEffect,useId,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from "react";
 import {X,Plus,Minus,MapPinned} from "lucide-react";
 import {
  NORTH_HEIGHTS_MAP_ROADS_010,
  NORTH_HEIGHTS_MAP_PARKING_010,NORTH_HEIGHTS_MAP_FINCH_HQ_001,northHeightsMapPoint010,
 } from "@/game/experiments/north-heights-map-data-010";
+import type {NorthHeightsMapTelemetry} from "@/game/experiments/north-heights-map-telemetry";
 
 export type NorthHeightsMapBuilding011={id:string;x:number;z:number;width:number;depth:number;floors:number;kind:string};
-function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
- x:number;z:number;labels?:boolean;onFinchSelect?:(()=>void)|undefined;
- poi?:{x:number;z:number}|null|undefined;
- buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+const EMPTY_BUILDINGS:readonly NorthHeightsMapBuilding011[]=[];
+const DistrictBase=memo(function DistrictBase({labels,buildings}:{
+ labels:boolean;buildings:readonly NorthHeightsMapBuilding011[];
 }){
- const point=northHeightsMapPoint010({x,z});
  return <g>
   {/* World-space streets and real geometry, not abstract grid blocks. */}
   <rect width="640" height="640" fill="#365d45"/>
@@ -60,6 +59,90 @@ function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
       transform={`rotate(90 ${road.x+4} 13)`}>{road.northSouth}</text>
     <text x="8" y={road.z-5} fontSize="9" fill="#e4edf1">{road.eastWest}</text>
   </g>)}
+ </g>;
+});
+
+const liveMapPoint=({x,z}:{x:number;z:number})=>({x:x+320,y:320-z});
+const walkerColor="#5eead4",carColor="#f9afdd",viewColor="#a5d8fa";
+const speedKmh=(mps:number)=>Math.round(Math.abs(mps)*3.6);
+
+function LiveMapLayer({live,labels}:{live:NorthHeightsMapTelemetry;labels:boolean}){
+ const clipId=useId();
+ const {view,agents}=live;
+ const center=view?liveMapPoint(view):null;
+ const outline=view?.outline.map(liveMapPoint).map(p=>p.x+","+p.y).join(" ");
+ const headingLength=view?Math.hypot(view.forwardX,view.forwardZ):0;
+ return <g pointerEvents="none" aria-hidden="true" data-testid="nh-live-map-layer">
+   <defs><clipPath id={clipId}><rect width="640" height="640"/></clipPath></defs>
+   <g clipPath={`url(#${clipId})`}>
+    {view&&center&&<>
+      <circle cx={center.x} cy={center.y} r={view.maxRangeM} fill="none"
+        stroke={viewColor} strokeOpacity=".68" strokeDasharray="5 4" strokeWidth="1.6"
+        data-testid="nh-map-view-perimeter"/>
+      {view.outline.length>=3&&<polygon points={outline} fill={viewColor} fillOpacity=".25"
+        stroke={viewColor} strokeWidth="2" strokeLinejoin="round"
+        data-testid="nh-map-view-outline"/>}
+      {headingLength>0&&<line x1={center.x} y1={center.y}
+        x2={center.x+view.forwardX/headingLength*12} y2={center.y-view.forwardZ/headingLength*12}
+        stroke="#eff7ff" strokeWidth="2"/>}
+    </>}
+    {agents.map(agent=>{
+      const point=liveMapPoint(agent),size=labels?3.3:4.1;
+      const color=agent.kind==="pedestrian"?walkerColor:carColor;
+      return <g key={agent.kind+":"+agent.id} transform={`translate(${point.x} ${point.y})`}
+        opacity={agent.visible?1:.78} data-map-agent={agent.kind}
+        data-in-view={agent.visible}>
+        {agent.kind==="pedestrian"
+          ?<circle r={size} stroke={color} strokeWidth="1.5" fill={agent.visible?color:"#13252f"}/>
+          :<rect x={-size} y={-size} width={size*2} height={size*2} rx="1"
+            stroke={color} strokeWidth="1.5" fill={agent.visible?color:"#13252f"}/>}
+      </g>;
+    })}
+   </g>
+ </g>;
+}
+
+function LiveMapReadouts({live}:{live:NorthHeightsMapTelemetry}){
+ const count=(kind:"pedestrian"|"vehicle")=>{
+   let near=0,inView=0;
+   for(const agent of live.agents)if(agent.kind===kind){
+     near++;
+     if(agent.visible)inView++;
+   }
+   return {near,inView};
+ };
+ const walkers=count("pedestrian"),cars=count("vehicle");
+ return <section aria-label="Live map readouts"
+   className="w-full space-y-1 rounded-lg border border-sky-200/20 bg-slate-950/80 px-3 py-2 text-xs">
+   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+     <span className="text-base font-semibold tabular-nums text-white">{speedKmh(live.speedMps)} <span className="text-xs font-medium">km/h</span></span>
+     <span className="min-w-0 break-words text-slate-100">{live.location}</span>
+     {live.vehicleName&&<span className="text-slate-300">{live.vehicleName}</span>}
+   </div>
+   <div className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+     <span className="inline-flex items-center gap-1.5">
+       <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{backgroundColor:walkerColor}}/>
+       Pedestrians: {walkers.inView} in view (est.) · {walkers.near} nearby · {live.population.pedestrians} district
+     </span>
+     <span className="inline-flex items-center gap-1.5">
+       <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[1px]" style={{backgroundColor:carColor}}/>
+       Cars: {cars.inView} in view (est.) · {cars.near} nearby · {live.population.vehicles} district
+     </span>
+   </div>
+   <p className="text-slate-300">Shaded area: estimated camera view · Dashed ring: view range · Hollow markers: outside estimated view</p>
+ </section>;
+}
+
+function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=EMPTY_BUILDINGS,live}:{
+ x:number;z:number;labels?:boolean;onFinchSelect?:(()=>void)|undefined;
+ poi?:{x:number;z:number}|null|undefined;
+ buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ live?:NorthHeightsMapTelemetry|null|undefined;
+}){
+ const point=northHeightsMapPoint010({x,z});
+ return <g>
+  <DistrictBase buildings={buildings} labels={labels}/>
+  {live&&<LiveMapLayer live={live} labels={labels}/>}
   {/* Level 001: anonymous circular i, no person name, number or map caption. */}
   {poi&&(()=>{
    const p=northHeightsMapPoint010(poi);
@@ -108,9 +191,10 @@ function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
     fill="none" stroke="#ffffff" strokeOpacity=".6" strokeWidth="3"/>
  </g>;
 }
-export function NorthHeightsMiniMap({position,onExpand,poi,buildings}:{
+export function NorthHeightsMiniMap({position,onExpand,poi,buildings,live}:{
  position:{x:number;z:number};onExpand:()=>void;poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ live?:NorthHeightsMapTelemetry|null|undefined;
 }){
  return <button type="button" aria-label="Expand North Heights map"
   title="Open North Heights map"
@@ -119,19 +203,21 @@ export function NorthHeightsMiniMap({position,onExpand,poi,buildings}:{
   style={{width:"clamp(82px,9vw,116px)",height:"clamp(82px,9vw,116px)"}}>
   <svg viewBox={`${northHeightsMapPoint010(position).x-96} ${northHeightsMapPoint010(position).y-96} 192 192`}
      aria-hidden="true" className="h-full w-full">
-    <DistrictVector x={position.x} z={position.z} poi={poi} buildings={buildings}/>
+    <DistrictVector x={position.x} z={position.z} poi={poi} buildings={buildings} live={live}/>
   </svg>
   <span className="sr-only">
     North Heights
   </span>
  </button>;
 }
-export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget}:{
+export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget,live,details}:{
  position:{x:number;z:number};onClose:()=>void;onMapCloseStart?:(()=>void)|undefined;
  onFinchHQSelect?:()=>boolean;vehicleOccupied?:boolean;
  machineView?:boolean;onMachineTarget?:(x:number,z:number)=>boolean;
  poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ live?:NorthHeightsMapTelemetry|null|undefined;
+ details?:ReactNode;
 }){
  const [closing,setClosing]=useState(false);
  const closingRef=useRef(false);
@@ -191,14 +277,11 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
    return()=>window.removeEventListener("keydown",escape);
  },[closing,onClose,onMapCloseStart]);
  return <div role="dialog" aria-modal="true" aria-label="North Heights 2D map"
-   className={`poi009-expanded-map poi-game-glass-panel fixed inset-0 z-[100] flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-white ${closing?"poi009-expanded-map-closing":""}`}>
-   <button type="button" aria-label="Close map" title="Close map" onClick={close}
-     className="poi-game-glass-panel fixed right-[max(12px,env(safe-area-inset-right))] top-[max(12px,env(safe-area-inset-top))] z-[110] flex h-10 w-10 items-center justify-center rounded-lg text-white">
-     <X size={22} strokeWidth={2}/>
-   </button>
-   <header className="flex w-[min(82vh,92vw,760px)] max-w-[92vw] items-center justify-between gap-2">
+   className={`poi009-expanded-map poi-game-glass-panel fixed inset-0 z-[100] overflow-y-auto p-3 text-white ${closing?"poi009-expanded-map-closing":""}`}>
+   <div className="mx-auto flex min-h-full w-[min(92vw,760px)] flex-col items-center justify-center gap-2">
+   <header className="flex w-full flex-wrap items-center justify-between gap-2">
      <div className="flex items-center gap-2 text-sm font-semibold tracking-wide">
-       <MapPinned size={17}/> NORTH HEIGHTS — MERIDIAN CITY
+       <MapPinned size={17} className="shrink-0"/> NORTH HEIGHTS — MERIDIAN CITY
      </div>
      <div className="flex items-center gap-2">
        <button aria-label="Zoom out" className="rounded border border-white/40 p-2"
@@ -207,9 +290,13 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
          onClick={()=>setZoom(v=>Math.min(3,v+.25))}><Plus size={17}/></button>
        <button aria-label="Reset map view" className="rounded border border-white/40 px-2 py-2 text-xs"
          onClick={()=>{setZoom(1);setPan({x:0,y:0});}}>RESET</button>
+       <button type="button" aria-label="Close map" title="Close map" onClick={close}
+         className="poi-game-glass-panel flex h-9 w-9 items-center justify-center rounded text-white">
+         <X size={20} strokeWidth={2}/>
+       </button>
      </div>
    </header>
-   <div className="poi-game-glass-panel aspect-square w-[min(82vh,92vw,760px)] max-w-[92vw] flex-none overflow-hidden rounded-lg bg-transparent">
+   <div className="poi-game-glass-panel aspect-square w-[min(82vh,92vw,760px)] max-w-[68dvh] flex-none overflow-hidden rounded-lg bg-transparent">
      <svg viewBox="0 0 640 640" className="h-full w-full" role="img"
        aria-label="Top-down North Heights map: white dot marks the player and gold diamond marks Finch headquarters"
        style={{touchAction:"none"}}
@@ -251,7 +338,7 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
        onPointerUp={releasePointer}
        onPointerCancel={releasePointer}>
        <g transform={`translate(${pan.x} ${pan.y}) translate(320 320) scale(${zoom}) translate(-320 -320)`}>
-         <DistrictVector x={position.x} z={position.z} labels poi={poi} buildings={buildings}
+         <DistrictVector x={position.x} z={position.z} labels poi={poi} buildings={buildings} live={live}
            onFinchSelect={machineView?undefined:()=> {
              if(!vehicleOccupied){setDestinationNotice("Enter a vehicle to navigate to Finch HQ");return;}
              if(onFinchHQSelect?.())close();
@@ -260,7 +347,9 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
        </g>
      </svg>
    </div>
-   <footer className="flex w-[min(82vh,92vw,760px)] max-w-[92vw] flex-wrap items-center justify-between gap-2 text-xs text-slate-200">
+   {live&&<LiveMapReadouts live={live}/>}
+   {details&&<div className="w-full">{details}</div>}
+   <footer className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-slate-200">
      <span><span className="inline-block h-2 w-2 rounded-full bg-white"/> YOU ARE HERE</span>
      <span className="flex items-center gap-2">
        <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#d9a64c]"/>
@@ -269,5 +358,6 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
      {destinationNotice&&<span role="status" className="text-amber-300">{destinationNotice}</span>}
      <span>{machineView?"THE MACHINE · TAP A LOCATION TO MOVE CAMERA · Drag to pan":"22 named streets · 6 areas · 2 parking lots · Drag to pan"}</span>
    </footer>
+   </div>
  </div>;
 }

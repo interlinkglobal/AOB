@@ -1,12 +1,20 @@
 import {describe,expect,it} from "vitest";
 import {readFileSync} from "node:fs";
-import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
+import {NORTH_HEIGHTS_LIVE_MAP_TRAFFIC,northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 
 describe("North Heights traffic pause",()=>{
   it("defaults to no vehicles, pedestrian actors, Finch or Diane mission",()=>{
     expect(northHeightsTrafficFeatures()).toEqual({
       vehicles:false,pedestrians:false,finch:false,dianeMission:false,
     });
+  });
+
+  it("restores moving traffic and pedestrians in the map preview without restoring missions",()=>{
+    expect(NORTH_HEIGHTS_LIVE_MAP_TRAFFIC).toEqual({
+      vehicles:true,pedestrians:true,finch:false,dianeMission:false,
+    });
+    const route=readFileSync("src/routes/north-heights-preview.tsx","utf8");
+    expect(route).toContain("traffic:NORTH_HEIGHTS_LIVE_MAP_TRAFFIC");
   });
 
   it.each([[false,false],[true,false],[false,true],[true,true]])(

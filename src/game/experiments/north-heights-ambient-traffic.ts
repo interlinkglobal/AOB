@@ -14,3 +14,10 @@ export function northHeightsTrafficFeatures(traffic = NORTH_HEIGHTS_AMBIENT_TRAF
     dianeMission: traffic.vehicles && traffic.pedestrians,
   };
 }
+
+/** The live-map preview restores the existing ambient systems, not mission side effects. */
+export const NORTH_HEIGHTS_LIVE_MAP_TRAFFIC = {
+  ...northHeightsTrafficFeatures(),
+  vehicles: true,
+  pedestrians: true,
+};

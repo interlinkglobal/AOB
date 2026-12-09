@@ -3,11 +3,14 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 describe("NH-008 district UI parity and third-person flight",()=>{
-  it("mounts the existing South Ward GameHud and exact shared settings frame",()=>{
+  it("keeps North Heights readouts in the map without changing the shared settings frame",()=>{
     const route=read("src/routes/north-heights-preview.tsx");
     const session=read("src/ui/game-session.tsx");
     const hud=read("src/ui/hud/game-hud.tsx");
-    expect(route).toContain("<GameHud snapshot={snapshot}");
+    expect(route).not.toContain("<GameHud snapshot={snapshot}");
+    expect(route).toContain("<NorthHeightsExpandedMap");
+    expect(route).toContain("live={mapTelemetry} details={mapDetails}");
+    expect(route).not.toContain('className="poi010-camera-status');
     expect(route).toContain("<GTDSettingsOverlay");
     expect(session).toContain("<GTDSettingsOverlay");
     expect(session).toContain("<GTDSessionPauseActions");

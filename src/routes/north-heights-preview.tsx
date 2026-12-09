@@ -1,7 +1,8 @@
-import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
+import {NORTH_HEIGHTS_LIVE_MAP_TRAFFIC} from "@/game/experiments/north-heights-ambient-traffic";
+import type {NorthHeightsMapTelemetry} from "@/game/experiments/north-heights-map-telemetry";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
-import {X,Hand,Crosshair,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
+import {X,Hand,Crosshair,ListOrdered,ArrowRight,Camera,Car,Pause,Info,MapPinned} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {FINCH_INTRO_005,finchMissionVisit005} from "@/game/experiments/north-heights-finch-intro-005";
 import {DIANE_DIALOGUE_REPORT_001,DIANE_DIALOGUE_FAILED_009,DIANE_START_HINT_001,readDianeProgress001,dianeObjective001,type DianeMissionView001}
@@ -15,7 +16,6 @@ import type {GameCommand} from "@/game/core/types";
 import {pageHead} from "@/lib/page-head";
 import {useSettings} from "@/ui/menus/settings-state";
 import {GTDSettingsOverlay,GTDSessionPauseActions} from "@/ui/menus/session-overlays";
-import {GameHud} from "@/ui/hud/game-hud";
 import {NorthHeightsInformationCentre022} from "@/ui/hud/nh022-information-centre";
 import type {AtmosphereStatus022} from "@/game/atmosphere/nh022-atmosphere-model";
 import type {CloudChoice022,WeatherCondition022,WeatherMode022} from "@/game/atmosphere/nh022-cloud-presets";
@@ -40,7 +40,7 @@ export const Route=createFileRoute("/north-heights-preview")({
   component:NorthHeightsPreview,
 });
 function NorthHeightsPreview(){
-  const missionAvailable=northHeightsTrafficFeatures().dianeMission;
+  const missionAvailable=NORTH_HEIGHTS_LIVE_MAP_TRAFFIC.dianeMission;
   const canvas=useRef<HTMLCanvasElement>(null),controller=useRef<NorthHeightsInspection|null>(null);
   const radio=useRef<RadioController|null>(null);
   if(!radio.current)radio.current=new RadioController();
@@ -74,6 +74,7 @@ function NorthHeightsPreview(){
   const [location,setLocation]=useState("NORTH HEIGHTS // MERIDIAN CITY");
   const [position,setPosition]=useState({x:0,z:-31});
   const [mapBuildings,setMapBuildings]=useState<readonly NorthHeightsMapBuilding011[]>([]);
+  const [mapTelemetry,setMapTelemetry]=useState<NorthHeightsMapTelemetry>();
   const [vehicle,setVehicle]=useState<string|null>(null);
   useEffect(()=>{if(vehicle)radio.current?.enterVehicle();else radio.current?.exitVehicle();},[vehicle===null]);
   useEffect(()=>{const visibility=()=>radio.current?.setHidden(document.hidden);document.addEventListener("visibilitychange",visibility);return()=>document.removeEventListener("visibilitychange",visibility);},[]);
@@ -120,6 +121,8 @@ function NorthHeightsPreview(){
  },[buildingLift?.available,buildingLift?.moving,elevator?.available,elevator?.moving]);
  const [mapOpen,setMapOpen]=useState(false);
   const [informationOpen,setInformationOpen]=useState(false);
+  const mapInfoButton=useRef<HTMLButtonElement>(null);
+  const closeInformation=()=>{setInformationOpen(false);mapInfoButton.current?.focus();};
   const [atmosphereStatus,setAtmosphereStatus]=useState<AtmosphereStatus022|null>(null);
   const refreshAtmosphere=()=>setAtmosphereStatus(controller.current?.getAtmosphereStatus()??null);
   const persistAtmosphere=()=>{
@@ -303,7 +306,8 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},
+           {traffic:NORTH_HEIGHTS_LIVE_MAP_TRAFFIC,onTelemetry:live=>{if(!closed)setMapTelemetry(live);}});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -335,28 +339,39 @@ function NorthHeightsPreview(){
     window.addEventListener("keydown",key);
     return()=>window.removeEventListener("keydown",key);
   },[paused]);
-  useEffect(()=>{
-    if(!feedback)return;
-    const timer=window.setTimeout(()=>setFeedback(""),3500);
-    return()=>window.clearTimeout(timer);
-  },[feedback]);
   const clock=Math.floor(meridianMinute/60).toString().padStart(2,"0")+":"+
     Math.floor(meridianMinute%60).toString().padStart(2,"0");
   const snapshot:GameSnapshot={
     lifecycle:ready?(paused?"paused":"running"):"bootstrapping",
     context:vehicle?"driving":"walking",location,
     objective:missionAvailable?dianeMission.objective:"Explore North Heights",
-    health:100,reputation:0,heat:0,speed:vehicleSpeed,vehicle,
+    health:100,reputation:0,heat:0,speed:mapTelemetry?.speedMps??vehicleSpeed,vehicle,
     meridianTime:clock,meridianMinuteOfDay:Math.floor(meridianMinute),
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
     flying:machineView,
   };
-  return(
-    <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
-      (settings.reducedMotion?" motion-reduced":"")+(settings.contrast?" high-contrast":"")+
-      (settings.textSize==="Large"?" large-interface":"")}>
-      {perfSnapshot&&<aside data-testid="world-opt-001-panel"
-        className="absolute bottom-16 left-2 z-30 max-w-[min(90vw,300px)] rounded border border-cyan-300/50 bg-black/85 p-2 text-[11px] text-white"
+  const openMap=()=>{controller.current?.playMapCue("open");setMapOpen(true);};
+  const mapDetails=<>
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-100">
+      <Button type="button" variant="control" className="nh-map-info-trigger" ref={mapInfoButton}
+        aria-label="Open information" aria-expanded={informationOpen}
+        onClick={()=>{refreshAtmosphere();setInformationOpen(value=>!value);}}><Info size={16} aria-hidden="true"/></Button>
+      <span>Meridian {clock}</span>
+      {machineView&&<span>Machine Camera Activate · Disable to return to John</span>}
+      {vehicle&&<div aria-label="Vehicle music" className="flex items-center gap-1">
+        <span>Radio {radioState.status}</span>
+        <button type="button" className="rounded border border-white/40 px-2 py-1"
+          onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"Turn off":"Turn on"}</button>
+      </div>}
+      {sedanPassenger&&<button type="button" data-testid="nh-opt2-stage5-toggle-autopilot"
+        className="rounded border border-white/40 px-2 py-1"
+        onClick={()=>controller.current?.toggleSedanAutopilot()}>{sedanManual?"Switch to autopilot":"Switch to manual"}</button>}
+      {(elevator?.moving||buildingLift?.moving)&&<span>LIFT · FLOOR {buildingLift?.moving?buildingLift.currentFloor:elevator?.currentFloor}
+        {" "}OF {buildingLift?.moving?buildingLift.floors:elevator?.floors}</span>}
+    </div>
+    {feedback&&<p role="status" className="text-xs text-amber-200">{feedback}</p>}
+    {perfSnapshot&&<aside data-testid="world-opt-001-panel"
+        className="mt-2 max-w-[min(85vw,300px)] rounded border border-cyan-300/50 bg-black/85 p-2 text-[11px] text-white"
         aria-label="World performance diagnostics">
         <div className="font-semibold">WORLD-OPT-001 · DEVELOPMENT</div>
         <div>Frames: {perfSnapshot.samples.count} · p50: {perfSnapshot.samples.medianMs?.toFixed(1)??"—"} ms</div>
@@ -371,46 +386,14 @@ function NorthHeightsPreview(){
             window.setTimeout(()=>URL.revokeObjectURL(url),3000);
           }}>Export JSON</button>
       </aside>}
-      <canvas ref={canvas} aria-label="North Heights interactive city"
-        className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
-      {ready&&aimGuideAvailable&&
-       <button type="button" className="gtd-first-person-reticle"
-        data-testid="lms-first-person-reticle"
-        aria-label={"Aim guide · "+heldItem.toUpperCase()}
-        aria-pressed={aiming}
-        title={aiming?"Return to ready":"Aim down sights"}
-        onClick={()=>setAimGuideActive(!aiming)}/>}
-      {ready&&settings.hud&&<GameHud snapshot={snapshot}
-        context={vehicle?"driving":"walking"}
-        mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
-          onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
-        metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="poi-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
-        className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
-        <span>{sedanManual
-          ?"STAGE 6 FREE DRIVE · ↑ FORWARD +30% · ↓ BRAKE / REVERSE · HOLD ← → TO STEER · BUILDINGS / TRAFFIC / TREES / LAMPS SOLID"
-          :vehicle?.includes("Finch HQ")?"ARRIVED AT FINCH HQ · STOPPED · EXIT AND ENTER LOBBY"
-          :vehicle?.includes("Finch route")?"FINCH ROUTE · AUTOMATIC NAVIGATION · DRIVE INPUT CANCELS"
-          :"AUTOPILOT · FIRST PEDAL OR TURN TAKES MANUAL CONTROL"}
-          {" · "}{vehicleSpeed>.25?"STOP TO EXIT":"F / VEHICLE TO EXIT"}</span>
-        <button type="button" data-testid="nh-opt2-stage5-toggle-autopilot"
-          className="shrink-0 rounded border border-white/40 bg-white/15 px-2 py-1 font-semibold"
-          aria-label={sedanManual?"Switch Sedan to autopilot":"Switch Sedan to manual driving"}
-          onClick={()=>controller.current?.toggleSedanAutopilot()}>
-          {sedanManual?"AUTO (P)":"MANUAL (P)"}
-        </button>
-      </div>}</div>}
-        mode={inputMode} interaction={feedback} pause={()=>{setPanel("pause");setPaused(true);}}
-        showObjective={settings.objective} setMeridianTime={setMeridianMinute}
-        setMeridianTimeScale={setMeridianSpeed}
-        onInfo={()=>setInformationOpen(value=>!value)} informationOpen={informationOpen}/>}
-      {ready&&!paused&&informationOpen&&atmosphereStatus&&
+    {informationOpen&&atmosphereStatus&&
        <NorthHeightsInformationCentre022
         snapshot={snapshot} atmosphere={atmosphereStatus}
         vehicle={vehicle} vehicleSpeed={vehicleSpeed}
         drivingLayout={settings.drivingTouchLayout}
         radioEnabled={radioState.preferences.enabled} radioStatus={radioState.status}
         canToggleAutopilot={sedanPassenger} isManualDriving={sedanManual}
-        onClose={()=>setInformationOpen(false)}
+        onClose={closeInformation}
         onSetTime={setMeridianMinute}
         onSetSpeed={speed=>{if(speed>0)previousClockSpeed.current=speed;setMeridianSpeed(speed);}}
         onPauseClock={()=>{if(meridianSpeed>0)previousClockSpeed.current=meridianSpeed;setMeridianSpeed(0);}}
@@ -433,13 +416,34 @@ function NorthHeightsPreview(){
         }}
         onToggleAutopilot={()=>controller.current?.toggleSedanAutopilot()}
         onRadioToggle={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}
-        onOpenSettings={()=>{setInformationOpen(false);setPanel("settings");setPaused(true);}}
+        onOpenSettings={()=>{setInformationOpen(false);setMapOpen(false);setPanel("settings");setPaused(true);}}
        />}
-      {ready&&!paused&&!vehicle&&!mapOpen&&machineView&&
-       <div className="poi010-camera-status poi-game-glass-panel" role="status"
-         aria-label="Machine Camera Activate · Disable to return to John">
-         Machine Camera Activate · Disable to return to John
-       </div>}
+  </>;
+  return(
+    <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
+      (settings.reducedMotion?" motion-reduced":"")+(settings.contrast?" high-contrast":"")+
+      (settings.textSize==="Large"?" large-interface":"")}>
+      <canvas ref={canvas} aria-label="North Heights interactive city"
+        className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
+      {ready&&aimGuideAvailable&&
+       <button type="button" className="gtd-first-person-reticle"
+        data-testid="lms-first-person-reticle"
+        aria-label={"Aim guide · "+heldItem.toUpperCase()}
+        aria-pressed={aiming}
+        title={aiming?"Return to ready":"Aim down sights"}
+        onClick={()=>setAimGuideActive(!aiming)}/>}
+      {ready&&!paused&&!mapOpen&&<>
+        <div className="gtd-map-always">
+          {settings.hud
+            ?<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null}
+                buildings={mapBuildings} live={mapTelemetry} onExpand={openMap}/>
+            :<Button type="button" variant="control" aria-label="Expand North Heights map" onClick={openMap}>
+               <MapPinned size={18} aria-hidden="true"/>
+             </Button>}
+        </div>
+        <Button type="button" variant="control" className="gtd-pause-always" aria-label="Pause menu"
+          onClick={()=>{setPanel("pause");setPaused(true);}}><Pause size={18} aria-hidden="true"/></Button>
+      </>}
       {ready&&!paused&&!vehicle&&!machineView&&<Button type="button" variant="control"
          data-testid="lms-first-person-toggle"
          aria-label={settings.firstPersonShooting?"Switch to third-person view":"Switch to first-person shooting view"}
@@ -465,19 +469,6 @@ function NorthHeightsPreview(){
          onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
          {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
        </Button>}
-      {ready&&!settings.hud&&<button type="button" className="absolute top-5 right-5 z-20"
-        aria-label="Pause menu" onClick={()=>{setPanel("pause");setPaused(true);}}>II</button>}
-      {ready&&!paused&&stats.includes("SEDAN ")&&
-        <div data-testid="nh013-sedan-telemetry" aria-label="NH-013 sedan pilot diagnostic"
-          className="pointer-events-none absolute bottom-2 left-1/2 z-10 w-max max-w-[55vw] -translate-x-1/2 rounded border border-white/20 bg-black/80 px-2 py-1 text-center text-[10px] text-white/90">
-          {stats.split("SEDAN ")[1]?.split(" · ")[0]
-            ? "SEDAN "+stats.split("SEDAN ")[1]?.split(" · ")[0]
-            : "SEDAN PILOT INITIALIZING"}
-        </div>}
-      {ready&&!paused&&(elevator?.moving||buildingLift?.moving)&&
-        <div className="pointer-events-none absolute right-3 top-[30%] z-30 rounded border border-white/25 bg-black/70 px-3 py-2 text-xs text-white"
-          role="status">LIFT · FLOOR {buildingLift?.moving?buildingLift.currentFloor:elevator?.currentFloor}
-          {" "}OF {buildingLift?.moving?buildingLift.floors:elevator?.floors}</div>}
       {ready&&missionCompletedBanner&&!paused&&
         <div className="poi-game-glass-panel absolute left-1/2 top-[22%] z-40 w-[min(90vw,390px)] -translate-x-1/2 rounded-xl p-4 text-center text-white"
           role="status" data-testid="level001-completed">
@@ -509,7 +500,6 @@ function NorthHeightsPreview(){
             </button>
           </div>
         </section>}
-      {feedback&&!paused&&<div role="status" className="pointer-events-none absolute bottom-[42%] left-1/2 z-20 max-w-[70vw] -translate-x-1/2 rounded-lg border border-amber-400/40 bg-black/85 px-3 py-2 text-center text-xs text-amber-100">{feedback}</div>}
       {!ready&&<BootstrapOverlay entries={initialStartupChecklist()}
         measured={loadingSnapshot} elapsedSeconds={loadingSeconds}
         error={failed?status:null}
@@ -556,7 +546,9 @@ function NorthHeightsPreview(){
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={sedanPassenger}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
-      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
+      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
+        live={mapTelemetry} details={mapDetails}
+        onClose={()=>{setInformationOpen(false);setMapOpen(false);}} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
         vehicleOccupied={sedanPassenger}
         onFinchHQSelect={()=>{
