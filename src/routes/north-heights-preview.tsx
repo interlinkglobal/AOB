@@ -190,6 +190,9 @@ function NorthHeightsPreview(){
     return()=>m.removeEventListener("change",onChange);
   },[]);
   useEffect(()=>{
+    // Startup completion saves the final visible snapshot. Do not copy all
+    // resource rows and schedule a React update each second during gameplay.
+    if(firstPlayable)return;
     const id=window.setInterval(()=>{
       if(!loader.current)return;
       const snapshot=loader.current.snapshot();
@@ -197,7 +200,7 @@ function NorthHeightsPreview(){
       setLoadingSeconds(Math.floor(snapshot.elapsedMs/1000));
     },1000);
     return()=>window.clearInterval(id);
-  },[]);
+  },[firstPlayable]);
   useEffect(()=>{
     const session=startWorldOpt001BrowserSession({
       search:window.location.search,scenario:"north-heights-preview",
@@ -207,7 +210,7 @@ function NorthHeightsPreview(){
           "npc.population":population?.pedestrians??0,
           "traffic.population":population?.vehicles??0,
           "game.ready":controller.current?1:0,
-          "loading.elapsedMs":loader.current?.snapshot().elapsedMs??null
+          "loading.elapsedMs":loader.current?.elapsedMs()??null
         };
       },
       onSnapshot:setPerfSnapshot
