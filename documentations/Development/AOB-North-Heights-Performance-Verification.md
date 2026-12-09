@@ -55,3 +55,16 @@ npx vitest run src/game/experiments/north-heights-building-plan.test.ts
 Tree loading does not supply collision geometry. The independent loads now start together, but the game still waits for both before continuing with gameplay setup. A missing tree GLB remains nonfatal. Failure to start physics or leaving the district during startup discards both completed and late-arriving handles.
 
 The performance panel can now export the finalized startup ledger on the playable screen. The tests verify startup ordering and cleanup. This is not a measured improvement until paired WebGL runs show faster first-playable times.
+
+## Headless resource inventory
+
+Run `npx vitest run --disableConsoleIntercept src/test/north-heights-resource-census.test.ts` and look for `NH-RESOURCE-CENSUS`. The fixture runs district reconstruction with Babylon's NullEngine and instantiates the existing Rapier walking world. It stubs the 2D canvas used for the glass reflection texture. It does not render frames or load asynchronous actors, lights, or tree meshes. The counts are a starting point for bounding streamed resources, not a speed benchmark.
+
+Production `b89326c` and corrected startup candidate `7bc98a2` produced identical counts when run with the same fixture:
+
+| Settings preset | Building lots | Scene meshes | Static thin instances | Planned tree locations | Rapier bodies | Rapier colliders | Walkable surface layers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 142 | 30 | 20,001 | 725 | 6,049 | 6,049 | 5 |
+| Mobile | 142 | 30 | 19,109 | 466 | 6,049 | 6,049 | 5 |
+
+The 30 mesh objects do not reflect the number of submitted instances. Track both figures separately when splitting local detail and distant proxies. The startup candidate changes scheduling, not which scene or physics resources are created.
