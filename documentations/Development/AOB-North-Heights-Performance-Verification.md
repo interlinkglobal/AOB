@@ -54,6 +54,8 @@ npx vitest run src/game/experiments/north-heights-building-plan.test.ts
 
 Tree loading does not supply collision geometry. The independent loads now start together, but the game still waits for both before continuing with gameplay setup. A missing tree GLB remains nonfatal. Failure to start physics or leaving the district during startup discards both completed and late-arriving handles.
 
+For the startup comparison, use the [diagnostics-only baseline](https://vercel.com/interlinkglobaltech/aob/BNssJexZs3eCr3UEDEh7Jzyt9T4x) at `99429f9` and the [parallel-startup preview](https://vercel.com/interlinkglobaltech/aob/82EJP37UAWq1NfH9thNRPryJ5DrR) at `7bc98a2`. Both have the post-ready export. Wait until both builds show Ready, then open `/north-heights-preview?worldPerf=1` on each build. Use these two builds to isolate the startup scheduling change, not the grouped-body candidate below.
+
 The performance panel can now export the finalized startup ledger on the playable screen. The tests verify startup ordering and cleanup. This is not a measured improvement until paired WebGL runs show faster first-playable times.
 
 ## Headless resource inventory
@@ -68,3 +70,9 @@ Production `b89326c` and corrected startup candidate `7bc98a2` produced identica
 | Mobile | 142 | 30 | 19,109 | 466 | 6,049 | 6,049 | 5 |
 
 The 30 mesh objects do not reflect the number of submitted instances. Track both figures separately when splitting local detail and distant proxies. The startup candidate changes scheduling, not which scene or physics resources are created.
+
+## Candidate 4: One static collision body per building
+
+Building walls, floors, roofs, and lift surrounds keep their existing individual collider shapes, world positions, rotations, and filters. Rapier now owns a building's colliders through one fixed body per lot. The vehicle-only footprint, walkable triangle meshes, and player movement settings are unchanged. The per-building owner can later be disposed of with its cell; this commit does not activate or evict cells.
+
+In the same headless fixture, fixed-body grouping reduced the total from **6,049 to 148 bodies** in both graphics presets, with **6,049 colliders** and all **5 walkable layers** retained. The regression test compares collider records from both paths and matches position, grounding, and speed at each of 480 walking and jumping steps across four sample routes. The existing single-building wall-blocking test also passes. This is a measured resource reduction, not a measured FPS or first-playable improvement.
