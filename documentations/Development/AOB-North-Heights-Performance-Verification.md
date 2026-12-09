@@ -11,6 +11,8 @@ The third-person camera now looks up nearby static building blockers in a 24 m g
 
 ## Automated checks
 
+Vercel ran the camera revision through TypeScript and the full suite: **844 tests passed across 201 files**, including both camera-index tests.
+
 From the repository root, run:
 
 ```sh
@@ -41,7 +43,7 @@ For player-centric world streaming, first separate deterministic building and ro
 
 The existing seeded lot planner and terrain-height function now live in a module that can run without creating a Babylon scene. Existing geometry, map, and physics builders still receive the same ordered inputs. A direct comparison against the previous planner matched all 142 lot records and their building specifications.
 
-The building index uses the existing 64 m block grid as its default. It assigns each lot to exactly one owner by center and stores references from neighboring cells that touch its nominal footprint. It does not yet drive the renderer, Rapier residency, or proxy rendering. Before activating cells, account for facade projections, lift structures, and other geometry that extends beyond the authored lot footprint.
+The building index uses the existing 64 m block grid as its default. It assigns each lot to exactly one owner by center and stores references from neighboring cells that touch its nominal footprint. TypeScript and **45 focused North Heights tests across 16 files** passed on the building-cell revision. It does not yet drive the renderer, Rapier residency, or proxy rendering. Before activating cells, account for facade projections, lift structures, and other geometry that extends beyond the authored lot footprint.
 
 ```sh
 npx vitest run src/game/experiments/north-heights-building-plan.test.ts
