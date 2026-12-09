@@ -48,6 +48,8 @@ const resources=walk(root).map(file=>{
   const path=relative(root,file).split(sep).join("/");
   return {path,file};
 }).filter(({path})=>!reserved.has(path)&&
+  // Git directory sentinels are not runtime assets; Android AAPT omits dotfiles.
+  !path.split("/").includes(".gitkeep")&&
   !/^workbox-[\w-]+\.js$/.test(path)&&
   !path.startsWith("api/")&&!path.startsWith("~oauth/"))
  .map(({path,file})=>{
