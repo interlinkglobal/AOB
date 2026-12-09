@@ -18,7 +18,8 @@ import {P19Magazine} from "../weapons/p19-magazine";
 import {loadReeseFirstPersonViewmodel,type ReeseReadyWeapon} from "./reese-first-person-viewmodel";
 import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
-import { gtdLoadingLedger as audit } from "../../lib/real-loading-ledger";
+import { gtdLoadingLedger } from "../../lib/real-loading-ledger";
+import type {NorthHeightsStartupAudit} from "../../lib/north-heights-startup-audit";
 
 export const REESE_PLAYER_PATH_001="/GLBs/Reese%20(1).glb";
 export const REESE_PLAYER_HEIGHT_001=1.78;
@@ -227,6 +228,7 @@ export function reeseLongGunClipKey001(
 }
 export function createReesePlayer001(scene:Scene,
  load?:(path:string,scene:Scene)=>Promise<AssetContainer>,
+ audit:NorthHeightsStartupAudit=gtdLoadingLedger,
 ){
  const anchor=new TransformNode("reese001-player-capsule-foot-origin",scene);
  let asset:AssetContainer|null=null;
@@ -368,7 +370,7 @@ export function createReesePlayer001(scene:Scene,
 
  const decodeId="asset:decode:reese-player-001";
  const instantiateId="asset:instantiate:reese-player-001";
- audit.start(decodeId,"Decode Reese (1).glb","asset",REESE_PLAYER_PATH_001);
+ audit.start(decodeId,"Fetch and decode Reese (1).glb","asset",REESE_PLAYER_PATH_001);
  const ready=(async()=>{
   if(!load)await import("@babylonjs/loaders/glTF");
   const source=await (load?load(REESE_PLAYER_PATH_001,scene):

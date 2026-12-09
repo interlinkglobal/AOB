@@ -1,3 +1,4 @@
+import type {NorthHeightsStartupAudit} from "@/lib/north-heights-startup-audit";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -119,6 +120,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  startupAudit?: NorthHeightsStartupAudit,
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   configureLocalGameDecoders();
@@ -1267,7 +1269,8 @@ export async function createNorthHeightsCity8(
     // Exterior-only buildings: keep structural floors/lifts but register no traversable interiors.
     buildingInteriors=[];
     status("Loading Agent Reese and his embedded animations");
-    actor=createReesePlayer001(scene);
+    if(startupAudit)actor=createReesePlayer001(scene,undefined,startupAudit);
+    else actor=createReesePlayer001(scene);
     await actor.ready;
     if(closed)return controller;
     actor.setCombatShotHandlers(weapon=>{
@@ -1280,7 +1283,10 @@ export async function createNorthHeightsCity8(
     // The existing GTD humanoid is an actual playable alternative, not a
     // spectator. The same physical capsule and world coordinates drive either model.
     status("Loading the accepted GTD UAL humanoid and locomotion clips");
-    humanoid=await loadMeridiaCharacterTrial(scene);
+    humanoid=await (startupAudit
+      ? startupAudit.measureAsync("asset:setup:ual","Import and initialize alternate humanoid","asset",
+          ()=>loadMeridiaCharacterTrial(scene,startupAudit))
+      : loadMeridiaCharacterTrial(scene));
     if(closed)return controller;
     const actorCount=actor.poseReport.meshCount+humanoid.report().meshCount;
     setActiveCharacter(settings.enableCharacter);

@@ -31,8 +31,11 @@ import {useInputMode} from "@/game/input/use-input-mode";
 import {BootstrapOverlay} from "@/ui/menus/bootstrap";
 import {initialStartupChecklist} from "@/game/core/loading-checklist";
 import {RealLoadingLedger} from "@/lib/real-loading-ledger";
+import {createNorthHeightsStartupReport,northHeightsStartupAuditEnabled} from "@/lib/north-heights-startup-audit";
 import {startWorldOpt001BrowserSession,type WorldOpt001BrowserSession} from "@/game/performance/world-opt-001-browser";
 import type {WorldOpt001Snapshot} from "@/game/performance/world-opt-001-collector";
+
+declare const __GTD_RELEASE_ID__:string;
 
 export const Route=createFileRoute("/north-heights-preview")({
   head:()=>pageHead("North Heights · Procedural Reconstruction",
@@ -55,6 +58,7 @@ function NorthHeightsPreview(){
   if(!loader.current)loader.current=new RealLoadingLedger();
   const [loadingSnapshot,setLoadingSnapshot]=useState(()=>loader.current!.snapshot());
   const [loadingSeconds,setLoadingSeconds]=useState(0);
+  const [startupAuditEnabled,setStartupAuditEnabled]=useState(false);
   const [stats,setStats]=useState("");
   const perfSession=useRef<WorldOpt001BrowserSession|null>(null);
   const [perfSnapshot,setPerfSnapshot]=useState<WorldOpt001Snapshot|null>(null);
@@ -255,14 +259,21 @@ function NorthHeightsPreview(){
     let closed=false;
     const start=async()=>{
       const ledger=loader.current!;
+      const audit=northHeightsStartupAuditEnabled(window.location.search)?ledger:undefined;
+      if(audit)setStartupAuditEnabled(true);
       ledger.startBrowserObservers();
       ledger.start("nh:bootstrap","North Heights world startup","stage");
       let currentStage:string|null=null,sequence=0;
       try{
         if(!canvas.current)return;
-        const savedAtmosphere=await loadAtmosphereCheckpoint022();
+        const savedAtmosphere=await (audit
+          ? audit.measureAsync("nh:read-atmosphere","Read saved atmosphere","stage",loadAtmosphereCheckpoint022)
+          : loadAtmosphereCheckpoint022());
         if(closed||!canvas.current)return;
-        const {createNorthHeightsCity8}=await import("@/game/experiments/north-heights-city-8");
+        const loadWorldModule=()=>import("@/game/experiments/north-heights-city-8");
+        const {createNorthHeightsCity8}=await (audit
+          ? audit.measureAsync("nh:load-world-module","Load district module and dependencies","stage",loadWorldModule)
+          : loadWorldModule());
         if(closed||!canvas.current)return;
         const instance=await createNorthHeightsCity8(canvas.current,
           message=>{if(!closed){
@@ -306,7 +317,7 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},audit);
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -345,6 +356,13 @@ function NorthHeightsPreview(){
   },[feedback]);
   const clock=Math.floor(meridianMinute/60).toString().padStart(2,"0")+":"+
     Math.floor(meridianMinute%60).toString().padStart(2,"0");
+  const downloadStartupReport=()=>{
+    const revision=typeof __GTD_RELEASE_ID__==="string"?__GTD_RELEASE_ID__:"development";
+    const data=JSON.stringify(createNorthHeightsStartupReport(loader.current?.snapshot()??loadingSnapshot,revision),null,2);
+    const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+    const file=document.createElement("a");file.href=url;file.download="gtd-north-heights-loading.json";file.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),3000);
+  };
   const snapshot:GameSnapshot={
     lifecycle:ready?(paused?"paused":"running"):"bootstrapping",
     context:vehicle?"driving":"walking",location,
@@ -516,10 +534,7 @@ function NorthHeightsPreview(){
       {!ready&&<BootstrapOverlay entries={initialStartupChecklist()}
         measured={loadingSnapshot} elapsedSeconds={loadingSeconds}
         error={failed?status:null}
-        onDownloadStartupDiagnostics={()=>{const data=JSON.stringify(loader.current?.snapshot()??loadingSnapshot,null,2);
-          const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
-          const link=document.createElement("a");link.href=url;link.download="gtd-north-heights-loading.json";link.click();
-          window.setTimeout(()=>URL.revokeObjectURL(url),3000);}}
+        onDownloadStartupDiagnostics={downloadStartupReport}
       />}
       {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
         <div className="poi010-context-actions" aria-label="Contextual vehicle and elevator controls">
@@ -562,6 +577,7 @@ function NorthHeightsPreview(){
       {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
         vehicleOccupied={sedanPassenger}
+        onStartupReport={startupAuditEnabled?downloadStartupReport:undefined}
         onFinchHQSelect={()=>{
           const routed=controller.current?.driveToFinchHQ()??false;
           // Successful route selection is closed by the map's exit animation.

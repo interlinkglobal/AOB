@@ -126,9 +126,10 @@ export function NorthHeightsMiniMap({position,onExpand,poi,buildings}:{
   </span>
  </button>;
 }
-export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget}:{
+export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget,onStartupReport}:{
  position:{x:number;z:number};onClose:()=>void;onMapCloseStart?:(()=>void)|undefined;
  onFinchHQSelect?:()=>boolean;vehicleOccupied?:boolean;
+ onStartupReport?:(()=>void)|undefined;
  machineView?:boolean;onMachineTarget?:(x:number,z:number)=>boolean;
  poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
@@ -205,6 +206,8 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
          onClick={()=>setZoom(v=>Math.max(1,v-.25))}><Minus size={17}/></button>
        <button aria-label="Zoom in" className="rounded border border-white/40 p-2"
          onClick={()=>setZoom(v=>Math.min(3,v+.25))}><Plus size={17}/></button>
+       {onStartupReport&&<button type="button" onClick={onStartupReport}
+         className="rounded border border-white/40 px-2 py-1 text-xs">Export startup JSON</button>}
        <button aria-label="Reset map view" className="rounded border border-white/40 px-2 py-2 text-xs"
          onClick={()=>{setZoom(1);setPan({x:0,y:0});}}>RESET</button>
      </div>

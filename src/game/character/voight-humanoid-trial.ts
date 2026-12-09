@@ -1,3 +1,4 @@
+import type {NorthHeightsStartupAudit} from "../../lib/north-heights-startup-audit";
 import {
   AnimationGroup,
   Material,
@@ -114,11 +115,14 @@ export type LoadedMeridiaCharacter = VoightPrototype & {
   disposeDriverContact: () => void;
 };
 
-export async function loadMeridiaCharacterTrial(scene: Scene): Promise<LoadedMeridiaCharacter> {
+export async function loadMeridiaCharacterTrial(scene: Scene, audit?: NorthHeightsStartupAudit): Promise<LoadedMeridiaCharacter> {
   const startedAt = performance.now();
-  const imported = await SceneLoader.ImportMeshAsync(
+  const importRig = () => SceneLoader.ImportMeshAsync(
     "", MERIDIA_TRIAL_SOURCE.rootUrl, MERIDIA_TRIAL_SOURCE.fileName, scene,
   );
+  const imported = await (audit
+    ? audit.measureAsync("asset:decode:ual", "Fetch and decode alternate humanoid GLB", "asset", importRig)
+    : importRig());
   // Cap excessive PBR shader light variants before the first scene draw.
   capTrialPbrLightUniforms(scene);
   const meshes = imported.meshes.filter((mesh): mesh is Mesh =>
