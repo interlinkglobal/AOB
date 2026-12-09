@@ -144,6 +144,9 @@ export class RealLoadingLedger{
      this.observers.push(observer);
    }catch{/* unsupported in the current browser */}
  }
+ /** Read the live ledger age without cloning every timing row. */
+ elapsedMs():number{return this.elapsedAt(now());}
+ private elapsedAt(at:number):number{return Math.max(0,Math.round(at-this.started));}
  snapshot():AuditSnapshot{
    const at=now();
    const rows=[...this.rows.values()].map(row=>({...row,
@@ -153,7 +156,7 @@ export class RealLoadingLedger{
      failed:rows.filter(r=>r.state==="failed").length};
    const perf=performance as Performance&{memory?:{usedJSHeapSize:number}};
    return {schema:"gtd.obs105.live.v1",sessionId:this.sessionId,
-     observedAt:new Date().toISOString(),elapsedMs:Math.max(0,Math.round(at-this.started)),
+     observedAt:new Date().toISOString(),elapsedMs:this.elapsedAt(at),
      counts,rows,heapUsedBytes:perf?.memory?.usedJSHeapSize??null,
      totalLongTaskMs:Math.round(this.totalLongTaskMs),
      longestLongTaskMs:Math.round(this.longestLongTaskMs)};

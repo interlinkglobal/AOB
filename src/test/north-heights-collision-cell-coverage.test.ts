@@ -3,6 +3,7 @@ import {NullEngine,Scene} from "@babylonjs/core";
 import {indexNorthHeightsBuildingCells, NORTH_HEIGHTS_EXTENT, planNorthHeightsBuildings,
   type NorthHeightsBuildingBounds} from "../game/experiments/north-heights-building-plan";
 import {buildNorthHeightsReconstruction} from "../game/experiments/north-heights-reconstruction-001";
+import {northHeightsStreamingBounds} from "../game/streaming/north-heights-player-streaming";
 import {createNorthHeightsWalk005} from "../game/experiments/north-heights-physics-005";
 
 it("indexes every fixed building collider across cell seams without moving ownership",async()=>{
@@ -45,6 +46,15 @@ it("indexes every fixed building collider across cell seams without moving owner
       footprints.set(id,bounds);
     });
     expect(footprints.size).toBe(lots.length);
+    // The actual runtime envelope must contain every measured cuboid, not
+    // merely the nominal authored footprint.
+    for(const lot of lots){
+      const envelope=northHeightsStreamingBounds(lot), measured=footprints.get(lot.id)!;
+      expect(envelope.minX).toBeLessThanOrEqual(measured.minX);
+      expect(envelope.maxX).toBeGreaterThanOrEqual(measured.maxX);
+      expect(envelope.minZ).toBeLessThanOrEqual(measured.minZ);
+      expect(envelope.maxZ).toBeGreaterThanOrEqual(measured.maxZ);
+    }
     expect(shapes).toBe(walk.physics.world.colliders.len()-walk.surfaceCount-1);
     const census=[];
     for(const cellSize of [64,32,16]){

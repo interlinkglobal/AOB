@@ -37,6 +37,6 @@ describe("NH-VIS-015: one movement-gated GPU instance-buffer optimization",()=>{
     expect(lamps).toContain('modern:"Modern Street Lamp.glb"');
     expect(yards).toContain("planNorthHeightsYardTrees014");
     expect(city).toContain("treeHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt)");
-    expect(city).toContain("lampHandle?.update(camera.position,dt)");
+    expect(city).toContain("lampHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt)");
   });
 });

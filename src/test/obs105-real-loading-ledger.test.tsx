@@ -36,6 +36,24 @@ describe("GTD OBS-105 measured loading ledger",()=>{
    expect(audit.snapshot().rows.find(r=>r.id==="asset:1")?.error).toBe("decode failed");
    audit.dispose();
  });
+ it("reads the live clock without exporting the captured resource rows",()=>{
+   const clock=vi.spyOn(performance,"now").mockReturnValue(100);
+   const audit=new RealLoadingLedger();
+   try{
+     audit.start("nh:bootstrap","North Heights startup");
+     clock.mockReturnValue(350.1);
+     audit.finish("nh:bootstrap");
+     for(let i=0;i<1095;i++)audit.start("asset:"+i,"Real resource","resource");
+     clock.mockReturnValue(1455.6);
+     const snapshot=vi.spyOn(audit,"snapshot");
+     expect(audit.elapsedMs()).toBe(1356);
+     expect(snapshot).not.toHaveBeenCalled();
+     const exported=audit.snapshot();
+     expect(exported.elapsedMs).toBe(1356);
+     expect(exported.rows).toHaveLength(1096);
+     expect(exported.rows[0]).toMatchObject({state:"loaded",durationMs:250});
+   }finally{audit.dispose();clock.mockRestore();}
+ });
  it("includes bounded diagnostic export fields without a guessed download time",()=>{
    const audit=new RealLoadingLedger();
    audit.start("renderer","Initialize renderer","stage");

@@ -33,6 +33,9 @@ export {northHeightsGround} from "./north-heights-building-plan";
 
 export interface NorthHeightsGenerated {
   readonly count: number;
+  readonly buildingLots: readonly Lot[];
+  setResidentBuildings(lots:readonly Lot[]):void;
+  readonly buildingRenderStats: {detailInstances:number;proxyInstances:number};
   readonly blocks: number;
   readonly instanceCount: number;
   readonly treeLocations: readonly TreeLocation[];
@@ -197,30 +200,53 @@ class InstancedCity {
     if (w < 0.005 || h < 0.005 || d < 0.005) return;
     this.buckets.get(name)!.boxes.push({x,y,z,w,h,d,rot});
   }
-  commit() {
-    let instances = 0;
-    for (const [name,entry] of this.buckets) {
-      if (!entry.boxes.length) continue;
-      const template = MeshBuilder.CreateBox("nh-instanced:" + name, {size:1},this.scene);
-      template.material = entry.material; template.isPickable = false;
-      template.receiveShadows = false;
-      template.alwaysSelectAsActiveMesh = true;
-      const arr = new Float32Array(entry.boxes.length * 16);
-      for (let i=0;i<entry.boxes.length;i++) {
+  /** Consume authored boxes into compact immutable per-material transforms. */
+  takeMatrices() {
+    const result=new Map<string,Float32Array>();
+    for(const [name,entry] of this.buckets){
+      if(!entry.boxes.length)continue;
+      const arr=new Float32Array(entry.boxes.length*16);
+      for(let i=0;i<entry.boxes.length;i++){
         const b=entry.boxes[i]!;
-        const matrix = Matrix.Compose(
-          new Vector3(b.w,b.h,b.d),
-          Quaternion.RotationAxis(Vector3.Up(),b.rot ?? 0),
-          new Vector3(b.x,b.y,b.z),
-        );
-        matrix.copyToArray(arr,i*16);
+        Matrix.Compose(new Vector3(b.w,b.h,b.d),
+          Quaternion.RotationAxis(Vector3.Up(),b.rot??0),
+          new Vector3(b.x,b.y,b.z)).copyToArray(arr,i*16);
       }
-      template.thinInstanceSetBuffer("matrix",arr,16,true);
-      template.thinInstanceRefreshBoundingInfo();
-      instances += entry.boxes.length;
-      entry.boxes.length=0;
+      result.set(name,arr);entry.boxes.length=0;
+    }
+    return result;
+  }
+  clearBoxes(){for(const bucket of this.buckets.values())bucket.boxes.length=0;}
+  /** Reuse one Babylon mesh per material. Thin instance buffers are replaced
+   * only on residency transitions; old GPU buffers are released by Babylon. */
+  updateBatch(prefix:string,meshes:Map<string,Mesh>,parts:Iterable<ReadonlyMap<string,Float32Array>>) {
+    const groups=new Map<string,Float32Array[]>();
+    for(const part of parts)for(const [name,arr] of part){
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name)!.push(arr);
+    }
+    let instances=0;
+    for(const [name,arrays] of groups){
+      let mesh=meshes.get(name);
+      if(!mesh){
+        mesh=MeshBuilder.CreateBox(prefix+name,{size:1},this.scene);
+        mesh.material=this.mat(name);mesh.isPickable=false;mesh.receiveShadows=false;
+        mesh.alwaysSelectAsActiveMesh=true;meshes.set(name,mesh);
+      }
+      const combined=new Float32Array(arrays.reduce((n,arr)=>n+arr.length,0));
+      let offset=0;
+      for(const arr of arrays){combined.set(arr,offset);offset+=arr.length;}
+      mesh.thinInstanceSetBuffer("matrix",combined,16,true);
+      mesh.thinInstanceRefreshBoundingInfo();
+      instances+=combined.length/16;
+    }
+    for(const [name,mesh] of meshes)if(!groups.has(name)){
+      mesh.dispose(false,false);meshes.delete(name);
     }
     return instances;
+  }
+  commit() {
+    return this.updateBatch("nh-instanced:",new Map(),[this.takeMatrices()]);
   }
 }
 /**
@@ -322,6 +348,21 @@ function addFacade(city: InstancedCity, lot:Lot, x:number,z:number,base:number,
   };
   facade("z",1);facade("z",-1);facade("x",1);facade("x",-1);
   // All facade bays are closed glazing. No pedestrian portal or visible entrance is generated.
+}
+function buildProxy(city:InstancedCity,lot:Lot) {
+  const {x,z,width:w,depth:d}=lot, y=northHeightsGround(x,z);
+  const h=lot.floors*lot.floorHeight;
+  const high=lot.family==="glass"||lot.family==="office";
+  const wall=high?["office-b","office-c","office-a"][lot.accent]!:
+    lot.family==="loft"?["brick-a","brick-b","brick-c"][lot.accent]!:
+    ["res-a","res-b","res-c"][lot.accent]!;
+  city.box(wall,x,y+(h+.8)/2,z,w,h+.8,d);
+  city.box("roof",x,y+h+1.05,z,w+.25,.5,d+.25);
+  if(high){
+    city.box("stone-c",x,y+7.3,z,w+2.4,.55,d+2.4);
+    city.box("metal",x-2,y+h+4.1,z-1,Math.min(12,w*.5),4.6,Math.min(10,d*.4));
+    if(lot.floors>35)city.box("metal",x,y+h+9.3,z,.32,11,.32);
+  }
 }
 function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean) {
   const x=lot.x,z=lot.z,y=northHeightsGround(x,z),w=lot.width,d=lot.depth;
@@ -433,7 +474,7 @@ function addTwoLaneMarkings005(city:InstancedCity){
 }
 // NH-LAMP-012: generated box streetlights retired. Owner GLBs are streamed
 // and thin-instanced after the first playable frame, outside scene build.
-export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean):NorthHeightsGenerated {
+export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean, streamBuildings=false):NorthHeightsGenerated {
   const city=new InstancedCity(scene);
   attachNorthHeightsGrass004(scene,city.mat("grass"));
   terrain(scene,city.mat("grass"));
@@ -447,7 +488,8 @@ export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean):Nor
   const {lots,lotSpecs}=planNorthHeightsBuildings();
   let tall=0;
   for (const lot of lots) {
-    tall=Math.max(tall,buildBuilding(city,lot,mobile)+northHeightsGround(lot.x,lot.z));
+    tall=Math.max(tall,lot.floors*lot.floorHeight+northHeightsGround(lot.x,lot.z));
+    if(!streamBuildings)buildBuilding(city,lot,mobile);
   }
   // NH-010: reserved land was not built on by the deterministic seeded
   // generator; marking it occupied converts only this vacant lawn to pavement.
@@ -494,6 +536,29 @@ export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean):Nor
   const laneDashes=roads.markings;
   const lamps=0; // Live owner-sourced GLBs attach after the first playable frame.
   const instances=city.commit();
+  // Cache only resident detail transforms. The tiny deterministic proxy
+  // plans are immutable district data, not live meshes or collision.
+  const detailCache=new Map<string,ReadonlyMap<string,Float32Array>>();
+  const proxyCache=new Map<string,ReadonlyMap<string,Float32Array>>();
+  const detailMeshes=new Map<string,Mesh>(),proxyMeshes=new Map<string,Mesh>();
+  if(streamBuildings)for(const lot of lots){buildProxy(city,lot);proxyCache.set(lot.id,city.takeMatrices());}
+  let detailInstances=streamBuildings?0:instances,proxyInstances=0;
+  const setResidentBuildings=(resident:readonly Lot[])=>{
+    if(!streamBuildings)throw Error("Cannot stream a legacy North Heights scene");
+    const ids=new Set(resident.map(lot=>lot.id));
+    // Assemble all incoming transforms before modifying the current batches.
+    try{
+      for(const lot of resident)if(!detailCache.has(lot.id)){
+        buildBuilding(city,lot,mobile);detailCache.set(lot.id,city.takeMatrices());
+      }
+    }catch(error){city.clearBoxes();throw error;}
+    for(const id of detailCache.keys())if(!ids.has(id))detailCache.delete(id);
+    detailInstances=city.updateBatch("nh-detail:",detailMeshes,
+      resident.map(lot=>detailCache.get(lot.id)!));
+    proxyInstances=city.updateBatch("nh-proxy:",proxyMeshes,
+      lots.filter(lot=>!ids.has(lot.id)).map(lot=>proxyCache.get(lot.id)!));
+  };
+  if(streamBuildings)setResidentBuildings([]);
   const treeLocations=parkPlan;
   const trees=treeLocations.length;
   console.info("[NH-REBUILD-004] owner tree positions planned",{
@@ -505,7 +570,10 @@ export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean):Nor
     mobile,layout:"10x10 city blocks with terrain ridge; deterministic NH-001",
   });
   return {
-    count:lots.length,blocks:100,streetCount:STREETS.length*2,instanceCount:instances,
+    count:lots.length,blocks:100,streetCount:STREETS.length*2,
+    get instanceCount(){return streamBuildings?instances+detailInstances+proxyInstances:instances;},
+    buildingLots:lots,setResidentBuildings,
+    get buildingRenderStats(){return {detailInstances,proxyInstances};},
     treeLocations,
     lotSpecs,parkingLots:NORTH_HEIGHTS_PARKING_LOTS_010,dimensions:{width:EXTENT*2,height:tall},
     focus:new Vector3(-30,northHeightsGround(-30,-35)+1.5,-35),

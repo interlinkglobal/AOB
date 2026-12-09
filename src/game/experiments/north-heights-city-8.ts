@@ -12,6 +12,7 @@ import {
 import "@babylonjs/loaders/glTF";
 import { configureLocalGameDecoders } from "@/game/core/local-decoders";
 import { buildNorthHeightsReconstruction, northHeightsGround } from "./north-heights-reconstruction-001";
+import {createNorthHeightsPlayerStreaming,northHeightsStreamingIndex} from "../streaming/north-heights-player-streaming";
 import { placeNorthHeightsTrees004 } from "./north-heights-trees-004";
 import {loadNorthHeightsStreetLamps012,planNorthHeightsStreetLamps012,type NorthHeightsLampRenderer012} from "./north-heights-street-lamps-012";
 import { createNorthHeightsSky, type NorthHeightsTime } from "./north-heights-sky-002";
@@ -180,6 +181,8 @@ export async function createNorthHeightsCity8(
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
   let walk:NorthHeightsWalk005|null=null;
+  let buildingStreaming:ReturnType<typeof createNorthHeightsPlayerStreaming>|null=null;
+  let buildingVisuals:ReturnType<typeof buildNorthHeightsReconstruction>|null=null;
   let cameraBlockers:CameraBox[]=[];
   let nearbyCameraBlockers=indexNorthHeightsCameraBlockers(cameraBlockers);
   let nearbyCameraBlockersIgnoringFinch=indexNorthHeightsCameraBlockers(cameraBlockers);
@@ -522,6 +525,10 @@ export async function createNorthHeightsCity8(
         walk?.physics.commitSolidTrafficPositions();
       }
     }
+    if(walk&&buildingStreaming){
+      const rider=ridingAgent();
+      buildingStreaming.update(rider??walk.physics.playerPosition());
+    }
     const liftPassenger=!ridingSedanId&&mode==="walk"&&walk
       ?walk.physics.playerPosition():null;
     liftFrame=finchLobby?.update(liftPassenger,dt)??null;
@@ -765,16 +772,13 @@ export async function createNorthHeightsCity8(
       dianeCarMarker.update(dianeLevel.carPosition,playerPose,northHeightsGround,
         dianeLevel.stage==="follow"||dianeLevel.stage==="observe");
     }
-    // Culling only; no per-frame GLB imports, meshes or physical actors.
-    lampHandle?.update(camera.position,dt);
-    // Tree residency follows the authoritative player, not the orbit camera.
+    // Trees and street furniture share the authoritative actor anchor.
+    // Detached Machine flight must not move either detail set.
     const treePassenger=ridingAgent();
-    if(treePassenger){
-      const treePlayer=sedanRoadPosition(treePassenger);
-      treeHandle?.update(new Vector3(treePlayer.x,treePlayer.y,treePlayer.z),dt);
-    }else{
-      const treeCenter=mode==="walk"&&walk?walk.physics.playerPosition():camera.position;
+    const treeCenter=treePassenger?sedanRoadPosition(treePassenger):walk?.physics.playerPosition();
+    if(treeCenter){
       treeHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt);
+      lampHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt);
     }
     // 20Hz sound telemetry, gated behind the actual unlocked AudioContext.
     // Query NH012's authoritative positions; never infer engine load from
@@ -801,7 +805,13 @@ export async function createNorthHeightsCity8(
       }
     }
     if(++frames%40===0){
+      const stream=buildingStreaming?.stats;
+      const visuals=buildingVisuals?.buildingRenderStats;
       statistics("FPS "+Math.round(engine.getFps())+" · MODE "+mode.toUpperCase()+
+        " · CITY "+(stream?.cells??0)+" CELLS "+(stream?.buildings??0)+" BUILDINGS "+
+        (visuals?.detailInstances??0)+" DETAIL "+(visuals?.proxyInstances??0)+" PROXY "+
+        " PHYSICS "+(walk?.physics.world.colliders.len()??0)+" COLLIDERS "+
+        " STREAM "+(stream?.lastUpdateMs??0).toFixed(2)+"ms PEAK "+(stream?.peakUpdateMs??0).toFixed(2)+"ms / "+(stream?.transitions??0)+" CHANGES"+
         " · TRAFFIC "+(traffic?.population??0)+" NATIVE "+visibleTrafficCars+
         " RESIDENT "+trafficRenderStats.resident+" CULLED "+trafficRenderStats.culled+
         " LOD "+trafficRenderStats.full+"/"+trafficRenderStats.medium+"/"+trafficRenderStats.distant+
@@ -860,6 +870,7 @@ export async function createNorthHeightsCity8(
       if(!agent||!trafficSedanCanExit(agent.speed)){
         onFeedback?.("Wait until the Sedan stops before exiting");return;
       }
+      buildingStreaming?.update(agent,true);
       const footprints=walk.physics.vehicleNoStepFootprintsNear(
         {x:agent.x,y:sedanRoadPosition(agent).y,z:agent.z},7);
       let exit:{x:number;y:number;z:number}|null=null;
@@ -876,6 +887,7 @@ export async function createNorthHeightsCity8(
       }
       if(!exit){onFeedback?.("No safe exit beside this Sedan");return;}
       // Restore the one accepted player capsule at the current Sedan's stop.
+      buildingStreaming?.update(exit,true);
       walk.physics.setPlayerPosition(exit);
       walk.physics.setPlayerCollisionEnabled(true);
       if(traffic?.isManualDriving(ridingSedanId)){
@@ -998,6 +1010,7 @@ export async function createNorthHeightsCity8(
         onVehicleChange?.(null,0);
         setActiveCharacter(settings.enableCharacter);
       }
+      buildingStreaming?.update(footSpawn,true);
       walk?.reset(footSpawn.x,footSpawn.z);
       yaw=initialYaw;pitch=initialPitch;headingYaw=Math.PI;
       updateLocation(true);
@@ -1125,6 +1138,7 @@ export async function createNorthHeightsCity8(
       actor?.dispose();
       humanoid?.disposeDriverContact();
       humanoid?.root.dispose(false,true);
+      buildingStreaming=null;buildingVisuals=null;
       walk?.dispose();
       precipitation.dispose();clouds.dispose();sky.dispose(); scene.dispose(); engine.dispose();
     },
@@ -1132,7 +1146,8 @@ export async function createNorthHeightsCity8(
   const started = performance.now();
   try {
     status("Generating North Heights · native roads, towers, terraces and facades");
-    const world = buildNorthHeightsReconstruction(scene,mobile);
+    const world = buildNorthHeightsReconstruction(scene,mobile,true);
+    buildingVisuals=world;
     onMapBuildings?.(world.lotSpecs.map(l=>({
       id:l.id,x:l.position.x,z:l.position.z,
       width:l.overrides?.width??12,depth:l.overrides?.depth??12,
@@ -1150,7 +1165,7 @@ export async function createNorthHeightsCity8(
     status("Preparing North Heights trees and Rapier collision");
     const dependencies=await loadNorthHeightsStartupDependencies(
       ()=>placeNorthHeightsTrees004(scene,world.treeLocations,mobile),
-      ()=>createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn),
+      ()=>createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn,{streamBuildings:true}),
       startupSignal,
     );
     if(!dependencies){controller.dispose();return controller;}
@@ -1161,6 +1176,15 @@ export async function createNorthHeightsCity8(
       return controller;
     }
     walk=dependencies.walk;
+    // Finch's separately owned elevator/lobby geometry remains a pinned
+    // landmark until its independent lifecycle can be migrated and audited.
+    buildingStreaming=createNorthHeightsPlayerStreaming(
+      northHeightsStreamingIndex(world.buildingLots),lots=>{
+        walk!.setResidentBuildings(new Set(lots.map(lot=>lot.id)));
+        world.setResidentBuildings(lots);
+      },["NH-04-06-L2"],
+    );
+    buildingStreaming.update(footSpawn,true);
     let treeCount=0,treeInstances=0;
     const realized=dependencies.trees.resource;
     if(realized){
@@ -1327,7 +1351,8 @@ export async function createNorthHeightsCity8(
           lampHandle=renderer;
           solidField?.activateLampPoles();
           renderer.setTime(lampTime);
-          renderer.update(camera.position,1);
+          const anchor=ridingAgent()??walk?.physics.playerPosition();
+          if(anchor)renderer.update(new Vector3(anchor.x,northHeightsGround(anchor.x,anchor.z),anchor.z),1);
           console.info("[NH-LAMP-012] Owner GLB streetlight grid active",{
             planned:renderer.total,sourceMeshes:renderer.sources,
             geometryLoading:"complete",instances:"distance culled",

@@ -42,7 +42,7 @@ export function createNorthHeightsBuildingLifts019(scene:Scene,
  const disposeActive=()=>{
   if(!active)return;
   priorFloors.set(active.shaft.id,active.floor);
-  active.platform?.dispose();active.root.dispose(false,true);active=null;
+  active.platform?.dispose();active.root.dispose(false,false);active=null;
  };
  const make=(shaft:BuildingShaft019):Active=>{
   const root=new TransformNode("nh019:carriage:"+shaft.id,scene);
@@ -87,6 +87,10 @@ export function createNorthHeightsBuildingLifts019(scene:Scene,
   },
   update(player:{x:number;y:number;z:number}|null,dt:number):BuildingLiftFrame019{
    if(!player)return empty();
+   // The one lazy cabin is a local resource too; retain its logical floor
+   // across eviction but never leave a distant physical deck in the world.
+   if(active&&!active.moving&&Math.hypot(player.x-active.shaft.x,player.z-active.shaft.z)>64)
+    disposeActive();
    if(!active?.moving){
     const located=shafts.find(s=>visible(s,player));
     if(located&&active?.shaft.id!==located.id){disposeActive();active=make(located);}

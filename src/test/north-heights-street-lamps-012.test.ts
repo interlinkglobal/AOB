@@ -49,7 +49,7 @@ describe("NH-LAMP-012 owner GLB citywide streetlight infrastructure",()=>{
     expect(reconstruction).not.toContain("addStreetFurniture(city)");
     expect(reconstruction).not.toContain('city.box("metal",poleX');
     expect(scene).toContain("loadNorthHeightsStreetLamps012");
-    expect(scene).toContain("lampHandle?.update(camera.position,dt)");
+    expect(scene).toContain("lampHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt)");
     expect(scene).toContain("NH012TrafficSimulator");
     expect(scene).toContain("NorthHeightsPedestrianSimulator001");
     expect(lamps).toContain('modern:"Modern Street Lamp.glb"');
