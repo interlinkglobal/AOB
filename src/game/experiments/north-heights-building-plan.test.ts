@@ -39,4 +39,14 @@ describe("North Heights building plan", () => {
     expect(index.cells.get("5:4")?.overlaps[0]).toBe(lot);
     expect(() => indexNorthHeightsBuildingCells([lot,lot])).toThrow("Duplicate");
   });
+
+  it("adds measured overhang references without replacing nominal bounds or changing owners", () => {
+    const lot = {...planNorthHeightsBuildings().lots[0]!, x:-5, z:-32, width:8, depth:8};
+    const extensions = new Map([[lot.id,{minX:-6,maxX:2,minZ:-34,maxZ:-28}]]);
+    const index = indexNorthHeightsBuildingCells([lot],64,extensions);
+    expect(index.ownerById.get(lot.id)).toBe("4:4");
+    expect(index.cells.get("5:4")?.overlaps).toEqual([lot]);
+    expect(() => indexNorthHeightsBuildingCells([lot],64,
+      new Map([[lot.id,{minX:NaN,maxX:2,minZ:-34,maxZ:-28}]]))).toThrow("extra bounds");
+  });
 });

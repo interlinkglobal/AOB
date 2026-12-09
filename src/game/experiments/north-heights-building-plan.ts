@@ -101,10 +101,13 @@ export function planNorthHeightsBuildings() {
   return {lots, lotSpecs: lots.map(toBuildingSpec)};
 }
 
+export type NorthHeightsBuildingBounds = Readonly<{minX: number; maxX: number; minZ: number; maxZ: number}>;
+
 /** Building ownership by center; intersecting cells hold references, never copies. */
 export function indexNorthHeightsBuildingCells(
   lots: readonly NorthHeightsLot[],
   cellSize = NORTH_HEIGHTS_BLOCK_SIZE,
+  extraBoundsById?: ReadonlyMap<string, NorthHeightsBuildingBounds>,
 ) {
   if (!Number.isFinite(cellSize) || cellSize < 1) throw new Error("Invalid North Heights cell size");
   type Bucket = {owned: NorthHeightsLot[]; overlaps: NorthHeightsLot[]};
@@ -127,12 +130,17 @@ export function indexNorthHeightsBuildingCells(
     if (ownerById.has(lot.id)) throw new Error("Duplicate North Heights lot: " + lot.id);
     ownerById.set(lot.id, owner);
     bucket(owner).owned.push(lot);
-    // These are authored lot footprints. A streaming renderer must provide
-    // expanded bounds for any mesh or feature that extends beyond a lot.
-    const minX = coordinate(lot.x - lot.width / 2);
-    const maxX = coordinate(lot.x + lot.width / 2);
-    const minZ = coordinate(lot.z - lot.depth / 2);
-    const maxZ = coordinate(lot.z + lot.depth / 2);
+    // Keep nominal bounds and extend references to any measured collision or
+    // visual bounds. An expanded footprint never moves the lot's owner.
+    const extra = extraBoundsById?.get(lot.id);
+    if (extra && (![extra.minX, extra.maxX, extra.minZ, extra.maxZ].every(Number.isFinite) ||
+        extra.minX > extra.maxX || extra.minZ > extra.maxZ)) {
+      throw new Error("Invalid North Heights extra bounds: " + lot.id);
+    }
+    const minX = coordinate(Math.min(lot.x - lot.width / 2, extra?.minX ?? Infinity));
+    const maxX = coordinate(Math.max(lot.x + lot.width / 2, extra?.maxX ?? -Infinity));
+    const minZ = coordinate(Math.min(lot.z - lot.depth / 2, extra?.minZ ?? Infinity));
+    const maxZ = coordinate(Math.max(lot.z + lot.depth / 2, extra?.maxZ ?? -Infinity));
     for (let z = minZ; z <= maxZ; z++) {
       for (let x = minX; x <= maxX; x++) {
         const key = cellId(x, z);
