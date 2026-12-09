@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - perf/north-heights-player-streaming
       - integration/gtd-gameplay-analytics-reliability-2026-11-15
     paths:
       - "package.json"
