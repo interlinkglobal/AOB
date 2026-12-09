@@ -1,0 +1,38 @@
+# North Heights performance verification
+
+## Candidate 1: Local camera blockers
+
+The third-person camera now looks up nearby static building blockers in a 24 m grid built at district startup. Large buildings can appear in more than one bucket so they still block the camera across bucket boundaries. The camera still uses the existing intersection, terrain clearance and distance rules, including the Finch HQ exception. This grid serves only the camera. It does not change movement, Rapier collision registration, rendering detail, or ambient traffic and pedestrian settings.
+
+| Build | Revision | Diagnostics |
+| --- | --- | --- |
+| Production baseline | `b89326c71f0c27a11c6de4bc044b58f815462359` | [Open North Heights](https://aob-blush.vercel.app/north-heights-preview?worldPerf=1) |
+| Vercel preview | `6fe71cc3803a61a1360f1d3aff6352b4089480ce` | [Open North Heights preview](https://aob-fryqq08mu-interlinkglobaltech.vercel.app/north-heights-preview?worldPerf=1) (Vercel team sign-in may be required) |
+
+## Automated checks
+
+From the repository root, run:
+
+```sh
+npx vitest run src/game/camera/third-person-camera-blocker-index.test.ts
+npx tsc --noEmit
+npm test
+```
+
+The focused tests compare indexed and full-scan camera positions and targets around grid seams, including negative coordinates, and check that a wide blocker at the edge of camera reach is retained. In a separate deterministic synthetic run, 20,000 queries produced identical outputs. The average candidate set was 2.189 boxes out of 169 synthetic blockers. This is a count of camera candidates, not an in-game FPS or startup measurement.
+
+Cloud browser smoke check: the production route and diagnostics panel opened, but North Heights reported `WebGL not supported` and did not become playable in that environment. Do not use the frame samples visible on that failure screen as gameplay measurements. Live desktop/Android timing is still pending.
+
+## Play the same route on both builds
+
+1. Use the same device, browser, viewport, refresh rate, quality and FPS cap. Record those settings. Use the same spawn/save and camera distance. Keep the game in the foreground. Run the two builds separately, not at the same time.
+2. For cold startup, use a fresh browser profile with no cached AOB assets or service worker state for each run. Record time to the first playable frame and export diagnostics once controls respond. Keep warm-load runs separate.
+3. For frame pacing, start from a fresh page load per scenario. Capture 60 seconds each of standing at spawn, walking and sprinting on a repeatable route across multiple blocks, and a detached-camera sweep with the player stationary. Use the same landmarks, duration and camera movements. Repeat each comparison at least three times. Note any first-load stalls rather than silently dropping them.
+4. In the diagnostics panel, choose **Export JSON** after each run. Rename each file with the build, device, scenario, cache state and run number. Compare p50, p95, p99 and the fraction of samples above 50 ms. The panel reports browser frame intervals from a rolling sample, not Babylon GPU time or Rapier body counts.
+5. Check camera clearance against walls, on slopes and near Finch HQ with short and long camera distances. Check that the camera returns to the player and that cars and pedestrians remain at zero. Repeat on an Android target device before making a mobile-performance claim.
+
+## Release gate and next change
+
+Build and test success is not evidence of faster gameplay. Keep the candidate off production until the gameplay comparisons and camera checks are recorded. Do not report FPS or loading gains from the synthetic candidate count.
+
+For player-centric world streaming, first separate deterministic building and road data from mesh creation. Existing roads and pavement are district-wide render batches used as sources for Rapier triangle meshes; do not remove them during the first building-cell experiment. Establish cell ownership and verify that every original world coordinate is preserved before placing any detailed meshes or colliders under cell control. Revisit road collision paging only after local replacements are verified at seams. Detached camera movement must never activate gameplay cells.
