@@ -45,8 +45,17 @@ function NorthHeightsPreview(){
   const radio=useRef<RadioController|null>(null);
   if(!radio.current)radio.current=new RadioController();
   const [radioState,setRadioState]=useState(()=>radio.current!.getSnapshot());
-  useEffect(()=>radio.current!.subscribe(()=>setRadioState(radio.current!.getSnapshot())),[]);
-  useEffect(()=>()=>{radio.current?.dispose();radio.current=null;},[]);
+  // StrictMode replays effects after cleanup without another render. Recreate
+  // the disposed controller in the same effect that owns its subscription.
+  useEffect(()=>{
+    const current=radio.current??(radio.current=new RadioController());
+    setRadioState(current.getSnapshot());
+    const unsubscribe=current.subscribe(()=>setRadioState(current.getSnapshot()));
+    return()=>{
+      unsubscribe();current.dispose();
+      if(radio.current===current)radio.current=null;
+    };
+  },[]);
   const {settings,save}=useSettings();
   const currentSettings=useRef(settings);currentSettings.current=settings;
   const [status,setStatus]=useState("Preparing North Heights");
