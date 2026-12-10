@@ -1165,8 +1165,16 @@ export class GTDGameRuntime implements GameRuntime {
       this.touchCameraSensitivity,
       this.invertLookY,
     );
-    camera.alpha -= this.look.x * (this.inputMode === "touch" ? 1.8 : 0.035) * dt * 60;
-    camera.alpha += swipe.alpha;
+    // TPBV is enabled by default on this preview; ?tpbv=0 restores orbit.
+    const tpBV = this.context !== "driving" && new URLSearchParams(window.location.search).get("tpbv") !== "0";
+    const lookAlpha = -this.look.x * (this.inputMode === "touch" ? 1.8 : 0.035) * dt * 60 + swipe.alpha;
+    if (tpBV) {
+      voight.root.rotation.y -= lookAlpha;
+      camera.alpha = -Math.PI / 2 - voight.root.rotation.y;
+      camera.inertialAlphaOffset = 0;
+    } else {
+      camera.alpha += lookAlpha;
+    }
     camera.beta = Math.max(
       0.38,
       Math.min(
@@ -1214,7 +1222,15 @@ export class GTDGameRuntime implements GameRuntime {
 
     const forward = new Vector3(-Math.cos(camera.alpha), 0, -Math.sin(camera.alpha));
     const right = new Vector3(-Math.sin(camera.alpha), 0, Math.cos(camera.alpha));
-    const desired = forward.scale(-this.move.y).add(right.scale(this.move.x));
+    // In rear-lock mode lateral input steers rather than repeatedly chasing
+    // a moving camera-relative target. Reverse input travels backward.
+    if (tpBV && Math.abs(this.move.x) > 0.001) {
+      voight.root.rotation.y += this.move.x * 2.5 * dt;
+      camera.alpha = -Math.PI / 2 - voight.root.rotation.y;
+    }
+    const desired = tpBV
+      ? new Vector3(Math.sin(voight.root.rotation.y), 0, Math.cos(voight.root.rotation.y)).scale(-this.move.y)
+      : forward.scale(-this.move.y).add(right.scale(this.move.x));
     if (desired.lengthSquared() > 1) desired.normalize();
     // CHAR-120: sprint on imported Voight is a separate authored gait AND real
     // physical acceleration. Preserve the established walk speed and legacy UAL policy.
@@ -1248,7 +1264,7 @@ export class GTDGameRuntime implements GameRuntime {
       let remainingYawError=Infinity;
       // Normal S: preserve orientation and play modest backward lean.
       // Shift+S: turn around toward motion before entering prone fast flight.
-      if(desired.lengthSquared()>0.001&&provisionalFacing.turnTowardTravel){
+      if(!tpBV&&desired.lengthSquared()>0.001&&provisionalFacing.turnTowardTravel){
         const yaw=stepTravelHeading(voight.root.rotation.y,
           desired.x,desired.z,dt,this.headingSettings,this.headingTurnSign);
         voight.root.rotation.y=yaw.yaw;
@@ -1285,7 +1301,7 @@ export class GTDGameRuntime implements GameRuntime {
       }
       return;
     }
-    const headingStep = this.characterTrial
+    const headingStep = this.characterTrial && !tpBV
       ? stepTravelHeading(
           voight.root.rotation.y, desired.x, desired.z, dt, this.headingSettings,
           this.headingTurnSign,
@@ -1379,10 +1395,16 @@ export class GTDGameRuntime implements GameRuntime {
         });
         if (this.locomotionSamples.length > 900) this.locomotionSamples.shift();
       }
+    } else if (tpBV) {
+      if (this.humanCharacterEnabled) this.humanAsset()?.updateControlled(
+        position, voight.root.rotation.y, correctedPlanarMps, dt,
+        humanSprintRequested && this.grounded && correctedPlanarMps > .25,
+        this.grounded, this.verticalVelocity);
     } else if (desired.lengthSquared() > 0.001) {
       // Unmodified main-branch capsule behavior in the non-trial baseline.
       voight.root.rotation.y = Math.atan2(desired.x, desired.z);
     }
+    if (tpBV) camera.alpha = -Math.PI / 2 - voight.root.rotation.y;
     camera.target.set(position.x, position.y + 0.55, position.z);
     this.resolveCameraObstruction(camera, position, dt);
 
